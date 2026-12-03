@@ -92,55 +92,54 @@
   --text-eyebrow--font-weight: 500;
 }
 
-/* Dark-only: Linear ships no light theme. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --background: #010102;
-  --foreground: #f7f8f8;
-  --card: #0f1011;
-  --card-foreground: #f7f8f8;
-  --popover: #18191a;
-  --popover-foreground: #f7f8f8;
+  --background: #ffffff;
+  --foreground: #010102;
+  --card: #ffffff;
+  --card-foreground: #010102;
+  --popover: #ffffff;
+  --popover-foreground: #010102;
   --primary: #03cd7b;
   --primary-foreground: #010102;
-  --primary-hover: #30d693;
-  --primary-focus: #02a865;
-  --secondary: #141516;
-  --secondary-foreground: #f7f8f8;
-  --muted: #141516;
-  --muted-foreground: #8a8f98;
-  --accent: #18191a;
-  --accent-foreground: #f7f8f8;
+  --primary-hover: #02a865;
+  --primary-focus: #028a54;
+  --secondary: #f5f6f6;
+  --secondary-foreground: #010102;
+  --muted: #f5f6f6;
+  --muted-foreground: #62666d;
+  --accent: #f6f7f7;
+  --accent-foreground: #010102;
   --destructive: #eb5757;
-  --border: #23252a;
-  --input: #34343a;
+  --border: #e6e6e8;
+  --input: #d0d6e0;
   --ring: #03cd7b;
 
-  --ink-muted: #d0d6e0;
-  --ink-tertiary: #62666d;
-  --surface-1: #0f1011;
-  --surface-2: #141516;
-  --surface-3: #18191a;
-  --surface-4: #191a1b;
-  --hairline-strong: #34343a;
-  --hairline-tertiary: #3e3e44;
+  --ink-muted: #3e3e44;
+  --ink-tertiary: #8a8f98;
+  --surface-1: #ffffff;
+  --surface-2: #f5f6f6;
+  --surface-3: #f6f7f7;
+  --surface-4: #ececee;
+  --hairline-strong: #d0d6e0;
+  --hairline-tertiary: #e6e6e8;
   --success: #27a644;
 
   --chart-1: #03cd7b;
-  --chart-2: #30d693;
+  --chart-2: #02a865;
   --chart-3: #27a644;
   --chart-4: #8a8f98;
-  --chart-5: #3e3e44;
+  --chart-5: #d0d6e0;
   --radius: 0.5rem;
 
-  --sidebar: #010102;
-  --sidebar-foreground: #f7f8f8;
+  --sidebar: #f7f8f8;
+  --sidebar-foreground: #010102;
   --sidebar-primary: #03cd7b;
   --sidebar-primary-foreground: #010102;
-  --sidebar-accent: #141516;
-  --sidebar-accent-foreground: #f7f8f8;
-  --sidebar-border: #23252a;
+  --sidebar-accent: #ececee;
+  --sidebar-accent-foreground: #010102;
+  --sidebar-border: #e6e6e8;
   --sidebar-ring: #03cd7b;
 }
 

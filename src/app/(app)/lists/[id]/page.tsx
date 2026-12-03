@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/features/auth/server";
 import { ListDetailScreen } from "@/features/sportbnk/list-detail-screen";
+import { revealedContacts } from "@/features/sportbnk/query";
 import { getSavedList } from "@/features/sportbnk/saved-lists";
 
 export const instant = false;
@@ -29,5 +30,12 @@ export default async function ListDetailPage({ params }: PageProps<"/lists/[id]"
   const result = getSavedList(session.user.id, id);
   if (!result.found) notFound();
 
-  return <ListDetailScreen list={result.list} />;
+  const enrichment = Object.fromEntries(
+    revealedContacts(
+      session.user.id,
+      result.list.people.map((person) => person.id),
+    ).map((contact) => [contact.id, { email: contact.email, phone: contact.phone }]),
+  );
+
+  return <ListDetailScreen list={result.list} enrichment={enrichment} />;
 }

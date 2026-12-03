@@ -209,6 +209,23 @@ export function recordReveal(userId: string, personId: string) {
     .run();
 }
 
+export function revealedContacts(userId: string, personIds: string[]) {
+  ensureCatalog();
+  if (personIds.length === 0) return [];
+  const unlocked = db
+    .select({ personId: reveals.personId })
+    .from(reveals)
+    .where(and(eq(reveals.userId, userId), inArray(reveals.personId, personIds)))
+    .all();
+  if (unlocked.length === 0) return [];
+  const ids = unlocked.map((row) => row.personId);
+  return db
+    .select({ id: people.id, email: people.email, phone: people.phone })
+    .from(people)
+    .where(inArray(people.id, ids))
+    .all();
+}
+
 // #endregion
 
 // =========================================================================

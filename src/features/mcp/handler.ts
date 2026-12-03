@@ -37,6 +37,7 @@ import {
   taxonomyDocument,
   type Seniority,
 } from "../sportbnk/taxonomy";
+import { DISCOVERY_INSTRUCTIONS, installProgressiveDiscovery, registerDomainTool, type DomainTool } from "./discovery";
 import { authorizeSearch, gateAnswerShape, requestStateOptions, type GateAnswers } from "./search-gate";
 import { serveLegacySession } from "./sessions";
 
@@ -53,7 +54,7 @@ function buildServer(userId: string) {
       name: "sportbnk",
       version: "1.0.0",
     },
-    { requestState: requestStateOptions },
+    { instructions: DISCOVERY_INSTRUCTIONS, requestState: requestStateOptions },
   );
   registerTools(server, userId);
   return server;
@@ -96,12 +97,15 @@ export async function handleMcpRequest(request: Request) {
 
 // =========================================================================
 // #region 2. TOOLS
-// Search and lists are free. Revealing a contact spends credits
+// The host searches the catalog, then calls one tool. Reveals spend credits
 // =========================================================================
 
 function registerTools(server: McpServer, userId: string) {
-  registerResolution(server, userId);
-  server.registerTool(
+  const catalog: DomainTool[] = [];
+  registerResolution(server, userId, catalog);
+  registerDomainTool(
+    server,
+    catalog,
     "search_organisations",
     {
       title: "Search organisations",
@@ -138,7 +142,9 @@ function registerTools(server: McpServer, userId: string) {
     },
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "search_people",
     {
       title: "Search people",
@@ -200,7 +206,9 @@ function registerTools(server: McpServer, userId: string) {
     },
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "create_list",
     {
       title: "Create list",
@@ -217,7 +225,9 @@ function registerTools(server: McpServer, userId: string) {
     },
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "update_list",
     {
       title: "Update list",
@@ -237,7 +247,9 @@ function registerTools(server: McpServer, userId: string) {
     },
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "get_list",
     {
       title: "Get list",
@@ -252,7 +264,9 @@ function registerTools(server: McpServer, userId: string) {
     },
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "reveal_contact",
     {
       title: "Reveal contact",
@@ -290,7 +304,9 @@ function registerTools(server: McpServer, userId: string) {
     },
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "credit_balance",
     {
       title: "Credit balance",
@@ -305,10 +321,13 @@ function registerTools(server: McpServer, userId: string) {
       });
     },
   );
+  installProgressiveDiscovery(server, catalog);
 }
 
-function registerResolution(server: McpServer, userId: string) {
-  server.registerTool(
+function registerResolution(server: McpServer, userId: string, catalog: DomainTool[]) {
+  registerDomainTool(
+    server,
+    catalog,
     "resolve_league",
     {
       title: "Resolve league",
@@ -321,7 +340,9 @@ function registerResolution(server: McpServer, userId: string) {
     async ({ query }) => jsonResult(resolveLeague(query)),
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "resolve_role_taxonomy",
     {
       title: "Resolve role taxonomy",
@@ -334,7 +355,9 @@ function registerResolution(server: McpServer, userId: string) {
     async ({ query }) => jsonResult(resolveRoleTaxonomy(query)),
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "get_filter_options",
     {
       title: "Filter options",
@@ -344,7 +367,9 @@ function registerResolution(server: McpServer, userId: string) {
     async () => jsonResult(filterOptions()),
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "resolve_entities",
     {
       title: "Resolve entities",
@@ -358,7 +383,9 @@ function registerResolution(server: McpServer, userId: string) {
     async (input) => jsonResult(resolveEntities(input)),
   );
 
-  server.registerTool(
+  registerDomainTool(
+    server,
+    catalog,
     "preview_search",
     {
       title: "Preview search",
@@ -413,15 +440,16 @@ function registerResolution(server: McpServer, userId: string) {
             type: "text" as const,
             text: [
               `Request: ${request}`,
+              "Discover a tool with search_tools, read it with get_tool_details, then run it with call_tool.",
               "Read sportbnk://schema/taxonomy, then follow this order.",
-              "1. Call resolve_entities with the league phrase and the role phrase. It costs nothing.",
+              "1. call_tool resolve_entities with the league phrase and the role phrase. It costs nothing.",
               "2. Entity collision: if status is clarification_needed, ask the user which option they mean. Do not search.",
               "3. A globally unique league, such as Premier League for football, is assumed. Do not ask.",
               "4. Broad roles such as decision-makers or commercial are assumed. Map them with resolve_role_taxonomy and say the mapping in the preview.",
-              "5. Call preview_search. It costs nothing and returns masked samples.",
-              "6. If the preview includes a suggestion, retry with those department tags before telling the user the search failed.",
+              "5. call_tool preview_search. It costs nothing and returns masked samples.",
+              "6. If the preview includes a suggestion, call_tool preview_search again with those department tags before telling the user the search failed.",
               "7. Budget: if credit cost is above the balance, ask whether to narrow to C-Level and Director. Do not reveal contacts.",
-              "8. preview_search asks the user to run the full search, save a list, or decline. Never answer for the user, and do not call create_list yourself.",
+              "8. preview_search asks the user to run the full search, save a list, or decline. Never answer for the user, and do not call_tool create_list yourself.",
               "9. After the full search, it asks whether to save that list. If the result says awaiting_user, ask the user and wait.",
             ].join("\n"),
           },
