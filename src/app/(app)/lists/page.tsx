@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { auth } from "@/features/auth/server";
 import { ListsScreen } from "@/features/sportbnk/lists-screen";
-import { listSavedLists } from "@/features/sportbnk/query";
+import { listSavedLists } from "@/features/sportbnk/saved-lists";
 
 export const instant = false;
 

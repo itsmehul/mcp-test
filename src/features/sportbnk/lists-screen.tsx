@@ -1,29 +1,21 @@
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardAction,
-  CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
-export type SavedListView = {
+export type SavedListSummary = {
   id: string;
   name: string;
-  organisations: { id: string; name: string; league: string; kind: string }[];
-  people: { id: string; name: string; role: string; organisation: { id: string; name: string } }[];
+  people: number;
+  organisations: number;
 };
 
-export function ListsScreen({ saved }: { saved: SavedListView[] }) {
+export function ListsScreen({ saved }: { saved: SavedListSummary[] }) {
   return (
     <div className="flex flex-col gap-8 pb-10">
       <div>
@@ -42,56 +34,36 @@ export function ListsScreen({ saved }: { saved: SavedListView[] }) {
           </CardHeader>
         </Card>
       ) : (
-        saved.map((list) => <ListCard key={list.id} list={list} />)
+        <div className="flex flex-col gap-3">
+          {saved.map((list) => (
+            <ListCard key={list.id} list={list} />
+          ))}
+        </div>
       )}
     </div>
   );
 }
 
-function ListCard({ list }: { list: SavedListView }) {
-  const members = list.organisations.length + list.people.length;
+function ListCard({ list }: { list: SavedListSummary }) {
+  const members = list.people + list.organisations;
   return (
-    <Card className="gap-0 py-0 hover:border-border hover:bg-card">
-      <CardHeader className="border-b px-5 py-4">
-        <CardTitle>{list.name}</CardTitle>
+    <Card className="relative gap-0 py-0 hover:bg-muted/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+      <CardHeader className="px-5 py-4">
+        <CardTitle>
+          <Link
+            href={`/lists/${list.id}`}
+            className="after:absolute after:inset-0 focus-visible:outline-none"
+          >
+            {list.name}
+          </Link>
+        </CardTitle>
         <CardDescription>
-          {list.people.length} people, {list.organisations.length} organisations
+          {list.people} people, {list.organisations} organisations
         </CardDescription>
         <CardAction>
           <Badge>{members}</Badge>
         </CardAction>
       </CardHeader>
-      <CardContent className="px-5 py-2">
-        {members === 0 ? (
-          <p className="py-3 text-sm text-muted-foreground">This list is empty.</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Organisation</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.people.map((person) => (
-                <TableRow key={person.id}>
-                  <TableCell>{person.name}</TableCell>
-                  <TableCell className="text-muted-foreground">{person.role}</TableCell>
-                  <TableCell className="text-muted-foreground">{person.organisation.name}</TableCell>
-                </TableRow>
-              ))}
-              {list.organisations.map((organisation) => (
-                <TableRow key={organisation.id}>
-                  <TableCell>{organisation.name}</TableCell>
-                  <TableCell className="text-muted-foreground">{organisation.kind}</TableCell>
-                  <TableCell className="text-muted-foreground">{organisation.league}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
     </Card>
   );
 }

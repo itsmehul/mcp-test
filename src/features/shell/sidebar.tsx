@@ -57,7 +57,10 @@ function RouteGroup({
       <p className="px-2 text-xs font-medium text-ink-tertiary">{label}</p>
       <ul className="mt-1.5 flex flex-col gap-px">
         {routes.map((route) => {
-          const active = pathname === route.href;
+          const active =
+            route.href === "/"
+              ? pathname === "/"
+              : pathname === route.href || pathname.startsWith(`${route.href}/`);
           return (
             <li key={route.href}>
               <Link

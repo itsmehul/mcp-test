@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "../records/client";
 import { ensureCatalog } from "./seed";
 import { listItems, lists, organisations, people, reveals, type ORG_KINDS } from "./schema";
@@ -184,20 +184,6 @@ export function getList(userId: string, listId: string) {
   const list = readList(userId, listId);
   if (!list) return { found: false as const, id: listId };
   return { found: true as const, list };
-}
-
-export function listSavedLists(userId: string) {
-  ensureCatalog();
-  const owned = db
-    .select()
-    .from(lists)
-    .where(eq(lists.userId, userId))
-    .orderBy(desc(lists.updatedAt))
-    .all();
-  return owned.flatMap((row) => {
-    const list = readList(userId, row.id);
-    return list ? [list] : [];
-  });
 }
 
 export function lookupContact(userId: string, personId: string) {
