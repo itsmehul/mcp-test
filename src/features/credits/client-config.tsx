@@ -5,10 +5,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "cn";
 import { CopyBlock } from "./copy-block";
 
-const SERVER = "cellar-index";
+const SERVER = "sportbnk";
 
 export function ClientConfig({ mcpUrl, apiKey }: { mcpUrl: string; apiKey: string | null }) {
-  const key = apiKey ?? "brew_paste_the_key";
+  const key = apiKey ?? "<your-api-key>";
   const clients = clientSnippets(mcpUrl, key);
 
   return (

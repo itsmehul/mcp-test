@@ -16,11 +16,11 @@ function createDatabase() {
 }
 
 const globalForDatabase = globalThis as unknown as {
-  cellarDatabase?: ReturnType<typeof createDatabase>;
+  sportbnkDatabase?: ReturnType<typeof createDatabase>;
 };
 
-export const db = globalForDatabase.cellarDatabase ?? createDatabase();
+export const db = globalForDatabase.sportbnkDatabase ?? createDatabase();
 
 if (process.env.NODE_ENV !== "production") {
-  globalForDatabase.cellarDatabase = db;
+  globalForDatabase.sportbnkDatabase = db;
 }

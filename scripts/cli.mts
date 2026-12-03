@@ -16,7 +16,7 @@ try {
 }
 
 console.clear();
-intro(pc.bgCyan(pc.black(" CELLAR INDEX ")));
+intro(pc.bgCyan(pc.black(" SPORTBNK ")));
 
 log.info(
   process.env.BETTER_AUTH_SECRET
@@ -65,12 +65,6 @@ const tasks = {
     command: "drizzle-kit",
     args: ["migrate"],
   },
-  sync: {
-    label: "Sync breweries",
-    hint: "Download Open Brewery DB into SQLite",
-    command: "tsx",
-    args: ["scripts/sync-breweries.mts"],
-  },
 } as const;
 
 const groups = [
@@ -83,11 +77,6 @@ const groups = [
     label: "Database",
     hint: "Drizzle migrations",
     tasks: ["dbGenerate", "dbMigrate"],
-  },
-  {
-    label: "Catalog",
-    hint: "Open Brewery DB",
-    tasks: ["sync"],
   },
 ] as const;
 

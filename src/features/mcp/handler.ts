@@ -8,35 +8,29 @@ import {
 } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { auth } from "../auth/server";
+import { REVEAL_CREDIT_COST } from "../credits/constants";
+import { ensureCreditAccount, refundCredits, spendCredits } from "../credits/charge";
 import {
   catalogStatus,
-  getBrewery,
-  searchBreweries,
-  summarizeBreweries,
-  type BreweryFilters,
-} from "../breweries/query";
-import { BREWERY_TYPES } from "../breweries/source";
-import { QUERY_CREDIT_COST } from "../credits/constants";
-import { ensureCreditAccount, refundCredits, spendCredits } from "../credits/charge";
+  createList,
+  getList,
+  lookupContact,
+  recordReveal,
+  searchOrganisations,
+  searchPeople,
+  updateList,
+} from "../sportbnk/query";
+import { ORG_KINDS } from "../sportbnk/schema";
 
 type ToolText = {
   content: [{ type: "text"; text: string }];
   isError?: boolean;
 };
 
-const filtersSchema = {
-  name: z.string().max(80).optional().describe("Partial brewery name"),
-  city: z.string().max(80).optional().describe("Partial city name"),
-  state: z.string().max(80).optional().describe("Partial state or province"),
-  country: z.string().max(80).optional().describe("Partial country name"),
-  postalCode: z.string().max(20).optional().describe("Partial postal code"),
-  breweryType: z.enum(BREWERY_TYPES).optional().describe("Exact brewery type"),
-};
-
 const handler = createMcpHandler(
   ({ authInfo }) => {
     const server = new McpServer({
-      name: "cellar-index",
+      name: "sportbnk",
       version: "1.0.0",
     });
     const userId = userIdFrom(authInfo);
@@ -69,7 +63,7 @@ export async function handleMcpRequest(request: Request) {
   const authInfo: AuthInfo = {
     token: key,
     clientId: verified.key.referenceId,
-    scopes: ["breweries:read"],
+    scopes: ["sportbnk:read"],
     extra: { userId: verified.key.referenceId },
   };
   return handler.fetch(request, { authInfo });
@@ -79,55 +73,172 @@ export async function handleMcpRequest(request: Request) {
 
 // =========================================================================
 // #region 2. TOOLS
-// Queries spend one credit. The balance check is free
+// Search and lists are free. Revealing a contact spends credits
 // =========================================================================
 
 function registerTools(server: McpServer, userId: string) {
   server.registerTool(
-    "search_breweries",
+    "search_organisations",
     {
-      title: "Search breweries",
-      description: `Search the local Open Brewery DB catalog. Costs ${QUERY_CREDIT_COST} credit. At most 25 rows per call.`,
+      title: "Search organisations",
+      description:
+        "Search clubs, leagues, federations, agencies, and brands by name, sport, league, country, region, or kind. Free. At most 25 rows.",
       inputSchema: z.object({
-        ...filtersSchema,
-        page: z.number().int().min(1).max(400).optional().describe("Page number, starting at 1"),
+        name: z.string().max(80).optional().describe("Partial organisation name"),
+        sport: z.string().max(40).optional().describe("Partial sport, such as football or tennis"),
+        league: z.string().max(80).optional().describe("Partial league name"),
+        country: z.string().max(80).optional().describe("Partial country name"),
+        region: z.string().max(40).optional().describe("Partial region, such as Europe"),
+        kind: z.enum(ORG_KINDS).optional().describe("Organisation kind"),
+        page: z.number().int().min(1).max(40).optional().describe("Page number, starting at 1"),
         limit: z.number().int().min(1).max(25).optional().describe("Rows to return, max 25"),
       }),
     },
-    async (input) =>
-      paid(userId, "search_breweries", () => {
-        const limit = input.limit ?? 20;
-        const page = input.page ?? 1;
-        return searchBreweries(filtersFrom(input), limit, (page - 1) * limit);
-      }),
+    async (input) => {
+      const limit = input.limit ?? 20;
+      const page = input.page ?? 1;
+      return jsonResult(
+        searchOrganisations(
+          {
+            name: input.name,
+            sport: input.sport,
+            league: input.league,
+            country: input.country,
+            region: input.region,
+            kind: input.kind,
+          },
+          limit,
+          (page - 1) * limit,
+        ),
+      );
+    },
   );
 
   server.registerTool(
-    "get_brewery",
+    "search_people",
     {
-      title: "Get brewery",
-      description: `Read one brewery by its Open Brewery DB id. Costs ${QUERY_CREDIT_COST} credit.`,
+      title: "Search people",
+      description:
+        "Search people by name, sport, league, region, role, or organisation. Returns role and organisation. Email and phone stay hidden until reveal_contact. Free. At most 25 rows.",
       inputSchema: z.object({
-        id: z.string().min(1).max(80).describe("Brewery id"),
+        name: z.string().max(80).optional().describe("Partial person name"),
+        sport: z.string().max(40).optional().describe("Partial sport"),
+        league: z.string().max(80).optional().describe("Partial league"),
+        region: z.string().max(40).optional().describe("Partial region"),
+        role: z.string().max(80).optional().describe("Partial role, such as partnerships"),
+        organisation: z.string().max(80).optional().describe("Partial organisation name"),
+        page: z.number().int().min(1).max(40).optional().describe("Page number, starting at 1"),
+        limit: z.number().int().min(1).max(25).optional().describe("Rows to return, max 25"),
       }),
     },
-    async ({ id }) =>
-      paid(userId, "get_brewery", () => {
-        const brewery = getBrewery(id);
-        if (!brewery) return { found: false, id };
-        return { found: true, brewery };
-      }),
+    async (input) => {
+      const limit = input.limit ?? 20;
+      const page = input.page ?? 1;
+      return jsonResult(
+        searchPeople(
+          {
+            name: input.name,
+            sport: input.sport,
+            league: input.league,
+            region: input.region,
+            role: input.role,
+            organisation: input.organisation,
+          },
+          limit,
+          (page - 1) * limit,
+        ),
+      );
+    },
   );
 
   server.registerTool(
-    "summarize_breweries",
+    "create_list",
     {
-      title: "Summarize breweries",
-      description: `Count breweries and group them by type, country, and state. Costs ${QUERY_CREDIT_COST} credit.`,
-      inputSchema: z.object(filtersSchema),
+      title: "Create list",
+      description: "Create a named list and optionally add organisation or person ids. Free.",
+      inputSchema: z.object({
+        name: z.string().min(1).max(80).describe("List name"),
+        organisationIds: z.array(z.string().min(1).max(80)).max(50).optional(),
+        personIds: z.array(z.string().min(1).max(80)).max(50).optional(),
+      }),
     },
-    async (input) =>
-      paid(userId, "summarize_breweries", () => summarizeBreweries(filtersFrom(input))),
+    async (input) => {
+      const result = createList(userId, input.name, input.organisationIds, input.personIds);
+      return jsonResult(result, !result.ok);
+    },
+  );
+
+  server.registerTool(
+    "update_list",
+    {
+      title: "Update list",
+      description: "Rename a list you own, or add and remove organisation and person ids. Free.",
+      inputSchema: z.object({
+        id: z.string().min(1).max(80).describe("List id"),
+        name: z.string().min(1).max(80).optional().describe("Replacement name"),
+        addOrganisationIds: z.array(z.string().min(1).max(80)).max(50).optional(),
+        addPersonIds: z.array(z.string().min(1).max(80)).max(50).optional(),
+        removeOrganisationIds: z.array(z.string().min(1).max(80)).max(50).optional(),
+        removePersonIds: z.array(z.string().min(1).max(80)).max(50).optional(),
+      }),
+    },
+    async (input) => {
+      const result = updateList(userId, input.id, input);
+      return jsonResult(result, !result.ok);
+    },
+  );
+
+  server.registerTool(
+    "get_list",
+    {
+      title: "Get list",
+      description: "Read one of your lists and its members. Contact details stay hidden. Free.",
+      inputSchema: z.object({
+        id: z.string().min(1).max(80).describe("List id"),
+      }),
+    },
+    async ({ id }) => {
+      const result = getList(userId, id);
+      return jsonResult(result, !result.found);
+    },
+  );
+
+  server.registerTool(
+    "reveal_contact",
+    {
+      title: "Reveal contact",
+      description: `Return a person's email and phone. Costs ${REVEAL_CREDIT_COST} credits. A person you have already revealed is returned again for free.`,
+      inputSchema: z.object({
+        personId: z.string().min(1).max(80).describe("Person id from search_people"),
+      }),
+    },
+    async ({ personId }) => {
+      if (catalogStatus().organisations === 0) {
+        return jsonResult({ error: "The Sportbnk catalog is empty." }, true);
+      }
+      const preview = lookupContact(userId, personId);
+      if (!preview.found) {
+        return jsonResult({ found: false, id: personId }, true);
+      }
+      if (preview.alreadyRevealed) {
+        return jsonResult({ charged: false, contact: preview.contact });
+      }
+      const charge = spendCredits(userId, REVEAL_CREDIT_COST, "reveal_contact");
+      if (!charge.ok) {
+        return jsonResult(
+          { error: "Not enough credits.", balance: charge.balance, cost: REVEAL_CREDIT_COST },
+          true,
+        );
+      }
+      try {
+        recordReveal(userId, personId);
+        return jsonResult({ charged: true, contact: preview.contact });
+      } catch (error) {
+        const refund = refundCredits(userId, REVEAL_CREDIT_COST, "reveal_contact");
+        const message = error instanceof Error ? error.message : "Reveal failed.";
+        return jsonResult({ error: message, creditsRemaining: refund.balance }, true);
+      }
+    },
   );
 
   server.registerTool(
@@ -141,49 +252,10 @@ function registerTools(server: McpServer, userId: string) {
       const account = ensureCreditAccount(userId);
       return jsonResult({
         balance: account.balance,
-        queryCost: QUERY_CREDIT_COST,
+        revealCost: REVEAL_CREDIT_COST,
       });
     },
   );
-}
-
-async function paid(
-  userId: string,
-  tool: string,
-  run: () => unknown,
-): Promise<ToolText> {
-  if (catalogStatus().total === 0) {
-    return jsonResult(
-      { error: "The brewery catalog is empty. Sync it from the project with pnpm cli." },
-      true,
-    );
-  }
-  const charge = spendCredits(userId, QUERY_CREDIT_COST, tool);
-  if (!charge.ok) {
-    return jsonResult(
-      { error: "Not enough credits.", balance: charge.balance, cost: QUERY_CREDIT_COST },
-      true,
-    );
-  }
-  try {
-    const data = await run();
-    return jsonResult({ creditsRemaining: charge.balance, result: data });
-  } catch (error) {
-    const refund = refundCredits(userId, QUERY_CREDIT_COST, tool);
-    const message = error instanceof Error ? error.message : "Query failed.";
-    return jsonResult({ error: message, creditsRemaining: refund.balance }, true);
-  }
-}
-
-function filtersFrom(input: BreweryFilters): BreweryFilters {
-  return {
-    name: input.name,
-    city: input.city,
-    state: input.state,
-    country: input.country,
-    postalCode: input.postalCode,
-    breweryType: input.breweryType,
-  };
 }
 
 function jsonResult(payload: unknown, isError = false): ToolText {
@@ -235,7 +307,7 @@ function unauthorized(message: string) {
     status: 401,
     headers: {
       "content-type": "application/json",
-      "www-authenticate": 'Bearer realm="cellar-index"',
+      "www-authenticate": 'Bearer realm="sportbnk"',
     },
   });
 }

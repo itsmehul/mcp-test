@@ -30,7 +30,7 @@ export function SignUpForm() {
       setError(result.error.message ?? "Could not create the account.");
       return;
     }
-    router.push("/account");
+    router.push("/credits");
     router.refresh();
   }
 

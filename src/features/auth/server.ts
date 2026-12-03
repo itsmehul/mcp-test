@@ -9,7 +9,7 @@ import { account, apikey, session, user, verification } from "./schema";
 const authSchema = { user, session, account, verification, apikey };
 
 export const auth = betterAuth({
-  appName: "Cellar Index",
+  appName: "Sportbnk",
   database: drizzleAdapter(db, {
     provider: "sqlite",
     schema: authSchema,
@@ -39,7 +39,7 @@ export const auth = betterAuth({
   },
   plugins: [
     apiKey({
-      defaultPrefix: "brew_",
+      defaultPrefix: "sport_",
       requireName: true,
       rateLimit: { enabled: false },
       keyExpiration: { defaultExpiresIn: null },

@@ -15,13 +15,13 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default async function SignInPage() {
   const session = await currentSession();
-  if (session) redirect("/account");
+  if (session) redirect("/credits");
 
   return (
     <Card className="mt-6 w-full max-w-md gap-0 py-0 hover:border-border hover:bg-card">
       <CardHeader className="border-b px-5 py-4">
         <CardTitle>Sign in</CardTitle>
-        <CardDescription>Use the email and password for this cellar.</CardDescription>
+        <CardDescription>Use the email and password for this Sportbnk account.</CardDescription>
       </CardHeader>
       <CardContent className="px-5 py-5">
         <SignInForm />

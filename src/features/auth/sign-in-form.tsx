@@ -29,7 +29,7 @@ export function SignInForm() {
       setError(result.error.message ?? "Could not sign in.");
       return;
     }
-    router.push("/account");
+    router.push("/credits");
     router.refresh();
   }
 

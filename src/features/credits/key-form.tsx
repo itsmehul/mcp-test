@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,12 +52,42 @@ export function KeyForm({ mcpUrl }: { mcpUrl: string }) {
           </Button>
         </div>
       </form>
-      {secret ? (
-        <p className="text-sm text-muted-foreground">
-          Copy this key now. It is stored hashed, so this screen will not show it again.
-        </p>
-      ) : null}
+      {secret ? <NewKey key={secret} secret={secret} /> : null}
       <ClientConfig mcpUrl={mcpUrl} apiKey={secret} />
     </div>
+  );
+}
+
+function NewKey({ secret }: { secret: string }) {
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <Alert className="gap-3 px-4 py-4">
+      <div className="space-y-0.5">
+        <AlertTitle>Copy your new key</AlertTitle>
+        <AlertDescription>
+          It is stored hashed, so it will not be shown again after you leave or refresh this page.
+        </AlertDescription>
+      </div>
+      <div className="flex gap-2">
+        <Input
+          aria-label="New API key"
+          readOnly
+          value={secret}
+          className="font-mono text-xs"
+          onFocus={(event) => event.currentTarget.select()}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={async () => {
+            await navigator.clipboard.writeText(secret);
+            setCopied(true);
+          }}
+        >
+          {copied ? "Copied" : "Copy key"}
+        </Button>
+      </div>
+    </Alert>
   );
 }

@@ -16,7 +16,7 @@ export async function createApiKeyAction(name: string) {
       body: { name: trimmed, userId: session.user.id },
       headers: await headers(),
     });
-    revalidatePath("/account");
+    revalidatePath("/keys");
     return {
       key: created.key,
       start: created.start ?? created.key.slice(0, 8),
@@ -40,7 +40,7 @@ export async function deleteApiKeyAction(keyId: string) {
       body: { keyId },
       headers: await headers(),
     });
-    revalidatePath("/account");
+    revalidatePath("/keys");
     return { ok: true as const };
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not revoke the key." };

@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Create account" };
 
 export default async function SignUpPage() {
   const session = await currentSession();
-  if (session) redirect("/account");
+  if (session) redirect("/credits");
 
   return (
     <Card className="mt-6 w-full max-w-md gap-0 py-0 hover:border-border hover:bg-card">
