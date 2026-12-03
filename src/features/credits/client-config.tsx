@@ -2,10 +2,27 @@
 
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { CopyBlock } from "./copy-block";
 
 const SERVER = "sportbnk";
+
+const agentMarks = ["cursor", "claude", "vscode", "openai"] as const;
+
+export function AgentLogos() {
+  return (
+    <span className="flex items-center -space-x-1.5" data-icon="inline-start">
+      {agentMarks.map((name) => (
+        <span
+          key={name}
+          className="flex size-4 items-center justify-center rounded-full bg-background ring-1 ring-border"
+        >
+          <BrandIcon name={name} />
+        </span>
+      ))}
+    </span>
+  );
+}
 
 export function ClientConfig({ mcpUrl, apiKey }: { mcpUrl: string; apiKey: string | null }) {
   const key = apiKey ?? "<your-api-key>";
@@ -22,7 +39,7 @@ export function ClientConfig({ mcpUrl, apiKey }: { mcpUrl: string; apiKey: strin
         </p>
       </div>
       <Tabs defaultValue={clients[0]?.id}>
-        <TabsList className="h-auto! w-full flex-wrap justify-start">
+        <TabsList className="h-auto! w-full flex-wrap justify-start rounded-xl">
           {clients.map((client) => (
             <TabsTrigger key={client.id} value={client.id} className="flex-none px-2.5">
               <BrandIcon name={client.icon} />

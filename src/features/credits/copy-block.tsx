@@ -31,7 +31,7 @@ export function CopyBlock({
         </Button>
       </div>
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-      <pre className="overflow-x-auto rounded-lg bg-muted px-3 py-3 font-mono text-xs leading-5">
+      <pre className="overflow-x-auto rounded-lg bg-background px-3 py-3 font-mono text-xs leading-5 text-ink-muted ring-1 ring-border">
         {value}
       </pre>
     </div>

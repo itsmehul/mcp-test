@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-svh flex-col sm:flex-row">
       <Sidebar email={session?.user.email} />
-      <main className="min-w-0 flex-1 px-6 py-8 sm:px-10 sm:py-10">{children}</main>
+      <main className="mx-auto w-full max-w-5xl min-w-0 flex-1 px-6 py-8 sm:px-12 sm:py-12">{children}</main>
     </div>
   );
 }

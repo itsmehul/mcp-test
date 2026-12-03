@@ -22,9 +22,9 @@ export function KeysScreen({ keys, mcpUrl }: { keys: KeyRow[]; mcpUrl: string })
   return (
     <div className="flex flex-col gap-8 pb-8">
       <div>
-        <p className="text-sm tracking-[0.16em] text-muted-foreground uppercase">Keys</p>
-        <h1 className="font-heading text-5xl tracking-tight">API keys</h1>
-        <p className="mt-2 max-w-xl text-muted-foreground">
+        <p className="text-eyebrow text-muted-foreground">Keys</p>
+        <h1 className="mt-2 font-heading text-display-md">API keys</h1>
+        <p className="mt-3 max-w-xl text-muted-foreground">
           MCP clients send the key as a bearer token.
         </p>
       </div>

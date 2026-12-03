@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { REVEAL_CREDIT_COST, SIGNUP_CREDITS } from "./constants";
 
 export type LedgerRow = {
@@ -38,9 +39,9 @@ export function CreditsScreen({
   return (
     <div className="flex flex-col gap-8 pb-8">
       <div>
-        <p className="text-sm tracking-[0.16em] text-muted-foreground uppercase">Credits</p>
-        <h1 className="font-heading text-5xl tracking-tight">{name}</h1>
-        <p className="mt-2 max-w-xl text-muted-foreground">
+        <p className="text-eyebrow text-muted-foreground">Credits</p>
+        <h1 className="mt-2 font-heading text-display-md">{name}</h1>
+        <p className="mt-3 max-w-xl text-muted-foreground">
           New accounts start with {SIGNUP_CREDITS} credits. Credits are spent when a contact is
           revealed ({REVEAL_CREDIT_COST} each).
         </p>
@@ -72,10 +73,17 @@ export function CreditsScreen({
                   <TableRow key={entry.id}>
                     <TableCell>{formatWhen(entry.createdAt)}</TableCell>
                     <TableCell>{ledgerLabel(entry)}</TableCell>
-                    <TableCell className="text-right font-medium">
+                    <TableCell
+                      className={cn(
+                        "text-right font-mono font-medium",
+                        entry.delta > 0 ? "text-success" : "text-foreground",
+                      )}
+                    >
                       {entry.delta > 0 ? `+${entry.delta}` : entry.delta}
                     </TableCell>
-                    <TableCell className="text-right">{entry.balanceAfter}</TableCell>
+                    <TableCell className="text-right font-mono text-muted-foreground">
+                      {entry.balanceAfter}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
