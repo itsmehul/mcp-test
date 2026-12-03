@@ -3,11 +3,12 @@ export type AppRoute = {
   label: string;
 };
 
-export const productRoutes: AppRoute[] = [
+export const marketingRoutes: AppRoute[] = [
   { href: "/", label: "Catalog" },
   { href: "/tools", label: "Tools" },
-  { href: "/lists", label: "Lists" },
 ];
+
+export const productRoutes: AppRoute[] = [{ href: "/lists", label: "Lists" }];
 
 export const accountRoutes: AppRoute[] = [
   { href: "/credits", label: "Credits" },

@@ -22,23 +22,12 @@ export function Sidebar({ email }: { email?: string }) {
         {email ? <RouteGroup label="Account" routes={accountRoutes} pathname={pathname} /> : null}
       </nav>
 
-      <div className="mt-8 flex flex-col gap-2 px-2 text-sm">
-        {email ? (
-          <>
-            <p className="truncate text-xs text-muted-foreground">{email}</p>
-            <SignOutButton />
-          </>
-        ) : (
-          <>
-            <Link href="/sign-in" className={cn(buttonVariants({ variant: "outline" }))}>
-              Sign in
-            </Link>
-            <Link href="/sign-up" className={cn(buttonVariants())}>
-              Create account
-            </Link>
-          </>
-        )}
-      </div>
+      {email ? (
+        <div className="mt-8 flex flex-col gap-2 px-2 text-sm">
+          <p className="truncate text-xs text-muted-foreground">{email}</p>
+          <SignOutButton />
+        </div>
+      ) : null}
     </aside>
   );
 }

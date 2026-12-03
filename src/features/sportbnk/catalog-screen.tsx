@@ -5,11 +5,9 @@ import { SIGNUP_CREDITS, REVEAL_CREDIT_COST } from "@/features/credits/constants
 import { cn } from "@/lib/utils";
 
 export function CatalogScreen({
-  signedIn,
   organisations,
   people,
 }: {
-  signedIn: boolean;
   organisations: number;
   people: number;
 }) {
@@ -19,13 +17,10 @@ export function CatalogScreen({
         <p className="text-eyebrow text-muted-foreground">Catalog</p>
         <h1 className="mt-3 font-heading text-display-lg sm:text-display-xl">Sportbnk</h1>
         <p className="mt-6 max-w-xl text-body-lg text-muted-foreground">
-          Search sports organisations and people over MCP. Sign up with email and password, take{" "}
-          {SIGNUP_CREDITS} credits, and spend {REVEAL_CREDIT_COST} when a contact is revealed.
+          Search sports organisations and people over MCP. New accounts start with {SIGNUP_CREDITS}{" "}
+          credits. Revealing a contact spends {REVEAL_CREDIT_COST}.
         </p>
-        <div className="mt-8 flex gap-3">
-          <Link href={signedIn ? "/credits" : "/sign-up"} className={cn(buttonVariants())}>
-            {signedIn ? "Open credits" : "Create account"}
-          </Link>
+        <div className="mt-8">
           <Link href="/tools" className={cn(buttonVariants({ variant: "secondary" }))}>
             View tools
           </Link>
