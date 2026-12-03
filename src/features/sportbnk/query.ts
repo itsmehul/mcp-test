@@ -2,6 +2,7 @@ import { and, asc, count, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "../records/client";
 import { ensureCatalog } from "./seed";
 import { listItems, lists, organisations, people, reveals, type ORG_KINDS } from "./schema";
+import { DEPARTMENTS, classifyRole, type Department, type Seniority } from "./taxonomy";
 
 export type OrgKind = (typeof ORG_KINDS)[number];
 
@@ -21,6 +22,8 @@ export type PersonFilters = {
   region?: string;
   role?: string;
   organisation?: string;
+  seniority?: Seniority;
+  department?: Department;
 };
 
 const PAGE_CAP = 25;
@@ -55,45 +58,55 @@ export function searchOrganisations(filters: OrganisationFilters, limit = 20, of
 
 export function searchPeople(filters: PersonFilters, limit = 20, offset = 0) {
   ensureCatalog();
-  const where = personWhere(filters);
   const take = clamp(limit);
-  const rows = db
-    .select({
-      id: people.id,
-      name: people.name,
-      role: people.role,
-      sport: people.sport,
-      league: people.league,
-      region: people.region,
-      organisationId: organisations.id,
-      organisationName: organisations.name,
-    })
-    .from(people)
-    .innerJoin(organisations, eq(people.organisationId, organisations.id))
-    .where(where)
-    .orderBy(asc(people.name))
-    .limit(take)
-    .offset(Math.max(0, offset))
-    .all();
-  const total =
-    db
-      .select({ value: count() })
-      .from(people)
-      .innerJoin(organisations, eq(people.organisationId, organisations.id))
-      .where(where)
-      .get()?.value ?? 0;
+  const skip = Math.max(0, offset);
+  const rows = peopleRows(filters);
+  const matched = rows.filter((row) => roleMatches(row.role, filters));
   return {
-    total,
+    total: matched.length,
     limit: take,
-    offset: Math.max(0, offset),
-    people: rows.map((row) => ({
+    offset: skip,
+    people: matched.slice(skip, skip + take).map(presentPerson),
+  };
+}
+
+export function previewPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
+  ensureCatalog();
+  const rows = peopleRows({ league: leagueName }).filter((row) => row.league === leagueName);
+  const classified = rows.map((row) => ({ ...row, ...classifyRole(row.role) }));
+  const inSeniority =
+    seniorities.length === 0
+      ? classified
+      : classified.filter((row) => seniorities.includes(row.seniority));
+  const requested = departments.map((department) => department.trim()).filter(Boolean);
+  const known = new Set<string>(DEPARTMENTS);
+  const unknownDepartments = requested.filter((department) => !known.has(department));
+  const selected = requested.filter((department): department is Department => known.has(department));
+  const matched =
+    requested.length === 0
+      ? inSeniority
+      : inSeniority.filter((row) => row.department !== "Other" && selected.includes(row.department));
+  const facets = DEPARTMENTS.map((department) => ({
+    department,
+    contacts: inSeniority.filter((row) => row.department === department).length,
+  })).filter((facet) => facet.contacts > 0);
+  const narrower = inSeniority.filter(
+    (row) =>
+      (row.seniority === "C-Level" || row.seniority === "Director") &&
+      (selected.length === 0 || (row.department !== "Other" && selected.includes(row.department))),
+  );
+  return {
+    total: matched.length,
+    facets,
+    unknownDepartments,
+    narrowerTotal: narrower.length,
+    sample: matched.slice(0, 5).map((row) => ({
       id: row.id,
-      name: row.name,
+      name: maskName(row.name),
       role: row.role,
-      sport: row.sport,
-      league: row.league,
-      region: row.region,
-      organisation: { id: row.organisationId, name: row.organisationName },
+      seniority: row.seniority,
+      department: row.department,
+      organisation: row.organisationName,
     })),
   };
 }
@@ -334,6 +347,50 @@ function unique(ids: string[] | undefined) {
 // #region 3. FILTERS
 // Case-insensitive contains on the catalog columns
 // =========================================================================
+
+function peopleRows(filters: PersonFilters) {
+  return db
+    .select({
+      id: people.id,
+      name: people.name,
+      role: people.role,
+      sport: people.sport,
+      league: people.league,
+      region: people.region,
+      organisationId: organisations.id,
+      organisationName: organisations.name,
+    })
+    .from(people)
+    .innerJoin(organisations, eq(people.organisationId, organisations.id))
+    .where(personWhere(filters))
+    .orderBy(asc(people.name))
+    .all();
+}
+
+function presentPerson(row: ReturnType<typeof peopleRows>[number]) {
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    sport: row.sport,
+    league: row.league,
+    region: row.region,
+    organisation: { id: row.organisationId, name: row.organisationName },
+  };
+}
+
+function roleMatches(role: string, filters: PersonFilters) {
+  const classified = classifyRole(role);
+  if (filters.seniority && classified.seniority !== filters.seniority) return false;
+  if (filters.department && classified.department !== filters.department) return false;
+  return true;
+}
+
+function maskName(name: string) {
+  const [first, ...rest] = name.split(" ");
+  if (!first || rest.length === 0) return "Hidden";
+  return `${first.slice(0, 1)}. ${rest.join(" ")}`;
+}
 
 function organisationWhere(filters: OrganisationFilters) {
   const clauses: SQL[] = [];

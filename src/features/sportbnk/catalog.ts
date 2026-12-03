@@ -17,6 +17,7 @@ const ROLES = [
   "Commercial Director",
   "Partnerships Manager",
   "Head of Ticketing",
+  "Marketing Manager",
 ] as const;
 
 const FIRST_NAMES = [
@@ -45,7 +46,49 @@ const LAST_NAMES = [
   "Duarte",
 ];
 
+const EFL_LEAGUE_ONE = [
+  ["charlton", "Charlton Athletic", "London"],
+  ["derby", "Derby County", "Derby"],
+  ["bolton", "Bolton Wanderers", "Bolton"],
+  ["birmingham", "Birmingham City", "Birmingham"],
+  ["blackpool", "Blackpool", "Blackpool"],
+  ["barnsley", "Barnsley", "Barnsley"],
+  ["burton", "Burton Albion", "Burton"],
+  ["cambridge", "Cambridge United", "Cambridge"],
+  ["crawley", "Crawley Town", "Crawley"],
+  ["exeter", "Exeter City", "Exeter"],
+  ["huddersfield", "Huddersfield Town", "Huddersfield"],
+  ["leyton", "Leyton Orient", "London"],
+  ["lincoln", "Lincoln City", "Lincoln"],
+  ["mansfield", "Mansfield Town", "Mansfield"],
+  ["northampton", "Northampton Town", "Northampton"],
+  ["peterborough", "Peterborough United", "Peterborough"],
+  ["reading", "Reading", "Reading"],
+  ["rotherham", "Rotherham United", "Rotherham"],
+  ["stevenage", "Stevenage", "Stevenage"],
+  ["stockport", "Stockport County", "Stockport"],
+  ["wigan", "Wigan Athletic", "Wigan"],
+  ["wrexham", "Wrexham", "Wrexham"],
+  ["wycombe", "Wycombe Wanderers", "High Wycombe"],
+  ["bristol-rovers", "Bristol Rovers", "Bristol"],
+] as const;
+
+const SCOTTISH_LEAGUE_ONE = [
+  ["alloa", "Alloa Athletic", "Alloa"],
+  ["cove", "Cove Rangers", "Aberdeen"],
+  ["annan", "Annan Athletic", "Annan"],
+  ["dumbarton", "Dumbarton", "Dumbarton"],
+  ["east-fife", "East Fife", "Methil"],
+  ["hamilton", "Hamilton Academical", "Hamilton"],
+  ["inverness", "Inverness Caledonian Thistle", "Inverness"],
+  ["montrose", "Montrose", "Montrose"],
+  ["queen-of-south", "Queen of the South", "Dumfries"],
+  ["stenhousemuir", "Stenhousemuir", "Stenhousemuir"],
+] as const;
+
 export const ORGANISATIONS: OrganisationSeed[] = [
+  ...clubs("EFL League One", EFL_LEAGUE_ONE),
+  ...clubs("Scottish League One", SCOTTISH_LEAGUE_ONE),
   org("arsenal", "Arsenal", "football", "Premier League", "United Kingdom", "Europe", "London", "club"),
   org("manchester-city", "Manchester City", "football", "Premier League", "United Kingdom", "Europe", "Manchester", "club"),
   org("liverpool", "Liverpool", "football", "Premier League", "United Kingdom", "Europe", "Liverpool", "club"),
@@ -126,8 +169,30 @@ export function peopleForCatalog(): PersonSeed[] {
         phone: fictionalPhone(slot),
       });
     });
+    if (organisation.league === "EFL League One" || organisation.league === "Scottish League One") {
+      const slot = orgIndex + ORGANISATIONS.length;
+      const first = FIRST_NAMES[slot % FIRST_NAMES.length]!;
+      const last = LAST_NAMES[(slot + 3) % LAST_NAMES.length]!;
+      people.push({
+        id: `${organisation.id}-commercial-head`,
+        organisationId: organisation.id,
+        name: `${first} ${last}`,
+        role: "Head of Commercial & Sponsorship",
+        sport: organisation.sport,
+        league: organisation.league,
+        region: organisation.region,
+        email: `${first}.${last}@${organisation.id}.example`.toLowerCase(),
+        phone: fictionalPhone(slot),
+      });
+    }
   });
   return people;
+}
+
+function clubs(league: string, rows: readonly (readonly [string, string, string])[]) {
+  return rows.map(([id, name, city]) =>
+    org(id, name, "football", league, "United Kingdom", "Europe", city, "club"),
+  );
 }
 
 function org(

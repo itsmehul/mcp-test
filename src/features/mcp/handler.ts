@@ -15,12 +15,24 @@ import {
   createList,
   getList,
   lookupContact,
+  previewPeople,
   recordReveal,
   searchOrganisations,
   searchPeople,
   updateList,
 } from "../sportbnk/query";
 import { ORG_KINDS } from "../sportbnk/schema";
+import {
+  DEPARTMENTS,
+  SENIORITY_LEVELS,
+  filterOptions,
+  leagueById,
+  resolveEntities,
+  resolveLeague,
+  resolveRoleTaxonomy,
+  taxonomyDocument,
+  type Seniority,
+} from "../sportbnk/taxonomy";
 
 type ToolText = {
   content: [{ type: "text"; text: string }];
@@ -77,6 +89,7 @@ export async function handleMcpRequest(request: Request) {
 // =========================================================================
 
 function registerTools(server: McpServer, userId: string) {
+  registerResolution(server, userId);
   server.registerTool(
     "search_organisations",
     {
@@ -119,13 +132,25 @@ function registerTools(server: McpServer, userId: string) {
     {
       title: "Search people",
       description:
-        "Search people by name, sport, league, region, role, or organisation. Returns role and organisation. Email and phone stay hidden until reveal_contact. Free. At most 25 rows.",
+        "Search people after preview_search. Pass a resolved league name, one seniority, and one department from get_filter_options. Map decision-makers to C-Level, VP, Director, or Head of. Map commercial, partnerships, and sponsorship to Commercial & Sponsorship. Email and phone stay hidden until reveal_contact. Free. At most 25 rows.",
       inputSchema: z.object({
         name: z.string().max(80).optional().describe("Partial person name"),
         sport: z.string().max(40).optional().describe("Partial sport"),
-        league: z.string().max(80).optional().describe("Partial league"),
+        league: z
+          .string()
+          .max(80)
+          .optional()
+          .describe("Canonical league name from resolve_league, such as EFL League One"),
         region: z.string().max(40).optional().describe("Partial region"),
-        role: z.string().max(80).optional().describe("Partial role, such as partnerships"),
+        role: z.string().max(80).optional().describe("Partial job title. Prefer seniority and department."),
+        seniority: z
+          .enum(SENIORITY_LEVELS)
+          .optional()
+          .describe("One of C-Level, VP, Director, Head of, Manager. Decision-makers are C-Level, VP, Director, and Head of."),
+        department: z
+          .enum(DEPARTMENTS)
+          .optional()
+          .describe("Stored department. Commercial, partnerships, and sponsorship all map to Commercial & Sponsorship."),
         organisation: z.string().max(80).optional().describe("Partial organisation name"),
         page: z.number().int().min(1).max(40).optional().describe("Page number, starting at 1"),
         limit: z.number().int().min(1).max(25).optional().describe("Rows to return, max 25"),
@@ -142,6 +167,8 @@ function registerTools(server: McpServer, userId: string) {
             league: input.league,
             region: input.region,
             role: input.role,
+            seniority: input.seniority,
+            department: input.department,
             organisation: input.organisation,
           },
           limit,
@@ -256,6 +283,211 @@ function registerTools(server: McpServer, userId: string) {
       });
     },
   );
+}
+
+function registerResolution(server: McpServer, userId: string) {
+  server.registerTool(
+    "resolve_league",
+    {
+      title: "Resolve league",
+      description:
+        "Map a loose league phrase to canonical league ids. Free. League One matches both EFL League One and Scottish League One.",
+      inputSchema: z.object({
+        query: z.string().min(1).max(80).describe("Loose league name, such as League One or Premier League"),
+      }),
+    },
+    async ({ query }) => jsonResult(resolveLeague(query)),
+  );
+
+  server.registerTool(
+    "resolve_role_taxonomy",
+    {
+      title: "Resolve role taxonomy",
+      description:
+        "Map a loose role phrase to seniority and department tags. Free. Decision-makers become C-Level, VP, Director, and Head of. Partnerships becomes Commercial & Sponsorship.",
+      inputSchema: z.object({
+        query: z.string().min(1).max(80).describe("Loose role phrase, such as decision-makers or partnerships"),
+      }),
+    },
+    async ({ query }) => jsonResult(resolveRoleTaxonomy(query)),
+  );
+
+  server.registerTool(
+    "get_filter_options",
+    {
+      title: "Filter options",
+      description: "List seniority, department tags, and leagues the search tools accept. Free.",
+      inputSchema: z.object({}),
+    },
+    async () => jsonResult(filterOptions()),
+  );
+
+  server.registerTool(
+    "resolve_entities",
+    {
+      title: "Resolve entities",
+      description:
+        "Resolve a league phrase and a role phrase together. Free. When the league matches more than one id, the payload is clarification_needed and search must wait.",
+      inputSchema: z.object({
+        league: z.string().max(80).optional().describe("Loose league phrase"),
+        role: z.string().max(80).optional().describe("Loose role phrase, such as commercial decision-makers"),
+      }),
+    },
+    async (input) => jsonResult(resolveEntities(input)),
+  );
+
+  server.registerTool(
+    "preview_search",
+    {
+      title: "Preview search",
+      description:
+        "Dry-run a people search. Free. Returns counts, department facets, masked samples, and credit cost. Does not reveal contacts. Pass leagueId from resolve_league. Unknown department tags return a suggestion instead of a hard error.",
+      inputSchema: z.object({
+        leagueId: z.string().max(80).optional().describe("Canonical league id, such as efl_l1"),
+        league: z.string().max(80).optional().describe("Loose league phrase, used only when leagueId is omitted"),
+        seniority: z
+          .array(z.enum(SENIORITY_LEVELS))
+          .max(5)
+          .optional()
+          .describe("Seniority levels. Map decision-makers to C-Level, VP, Director, and Head of."),
+        departments: z
+          .array(z.string().max(80))
+          .max(8)
+          .optional()
+          .describe("Department tags. Use Commercial & Sponsorship for commercial, partnerships, and sponsorship."),
+      }),
+    },
+    async (input) => jsonResult(runPreview(userId, input)),
+  );
+
+  server.registerResource(
+    "taxonomy",
+    "sportbnk://schema/taxonomy",
+    {
+      title: "Sportbnk taxonomy",
+      description: "League hierarchy, seniority, department tags, and the list-building rules.",
+      mimeType: "application/json",
+    },
+    async (uri) => ({
+      contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(taxonomyDocument(), null, 2) }],
+    }),
+  );
+
+  server.registerPrompt(
+    "list_building_workflow",
+    {
+      title: "List building workflow",
+      description: "How to turn a loose sports prompt into a preview before spending credits.",
+      argsSchema: z.object({
+        request: z.string().describe("The user's list request"),
+      }),
+    },
+    ({ request }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              `Request: ${request}`,
+              "Read sportbnk://schema/taxonomy, then follow this order.",
+              "1. Call resolve_entities with the league phrase and the role phrase. It costs nothing.",
+              "2. Entity collision: if status is clarification_needed, ask the user which option they mean. Do not search.",
+              "3. A globally unique league, such as Premier League for football, is assumed. Do not ask.",
+              "4. Broad roles such as decision-makers or commercial are assumed. Map them with resolve_role_taxonomy and say the mapping in the preview.",
+              "5. Call preview_search. It costs nothing and returns masked samples.",
+              "6. If the preview includes a suggestion, retry with those department tags before telling the user the search failed.",
+              "7. Budget: if credit cost is above the balance, ask whether to narrow to C-Level and Director. Do not reveal contacts.",
+              "8. Present the preview count and credit cost, then wait for the user before create_list or reveal_contact.",
+            ].join("\n"),
+          },
+        },
+      ],
+    }),
+  );
+}
+
+function runPreview(
+  userId: string,
+  input: {
+    leagueId?: string;
+    league?: string;
+    seniority?: Seniority[];
+    departments?: string[];
+  },
+) {
+  const league = input.leagueId ? leagueById(input.leagueId) : undefined;
+  if (input.leagueId && !league) {
+    return {
+      status: "clarification_needed",
+      reason: "unknown_league",
+      instruction_to_agent: "That league id is not in the taxonomy. Call resolve_league and ask the user if nothing matches.",
+    };
+  }
+  if (!league) {
+    const resolved = resolveLeague(input.league ?? "");
+    if (resolved.matches.length !== 1) {
+      return {
+        status: "clarification_needed",
+        reason: resolved.matches.length === 0 ? "unknown_league" : "ambiguous_league",
+        options: resolved.matches.map((match) => ({
+          id: match.id,
+          label: `${match.name} (${match.country} - ${match.clubs} clubs)`,
+        })),
+        instruction_to_agent:
+          "Do not call search_people yet. Present these options to the user and ask which league they mean.",
+      };
+    }
+    return previewPayload(userId, resolved.matches[0]!.name, input.seniority ?? [], input.departments ?? []);
+  }
+  return previewPayload(userId, league.name, input.seniority ?? [], input.departments ?? []);
+}
+
+function previewPayload(userId: string, leagueName: string, seniority: Seniority[], departments: string[]) {
+  const preview = previewPeople(leagueName, seniority, departments);
+  const account = ensureCreditAccount(userId);
+  const creditCost = preview.total * REVEAL_CREDIT_COST;
+  const suggestion =
+    preview.unknownDepartments.length > 0
+      ? `No matches for '${preview.unknownDepartments.join(", ")}'. Closest active department tags in ${leagueName}: [${preview.facets
+          .map((facet) => `'${facet.department}' (${facet.contacts} contacts)`)
+          .join(", ")}].`
+      : undefined;
+  if (preview.total > 0 && creditCost > account.balance) {
+    const narrowerCost = preview.narrowerTotal * REVEAL_CREDIT_COST;
+    return {
+      status: "clarification_needed",
+      reason: "budget_scope",
+      league: leagueName,
+      total_matches: preview.total,
+      credit_cost: creditCost,
+      balance: account.balance,
+      reveal_cost: REVEAL_CREDIT_COST,
+      narrower: {
+        seniority: ["C-Level", "Director"],
+        total_matches: preview.narrowerTotal,
+        credit_cost: narrowerCost,
+      },
+      suggestion,
+      instruction_to_agent: `Found ${preview.total} contacts (${creditCost} credits). The balance is ${account.balance}. Ask whether to narrow to C-Level and Director only (${preview.narrowerTotal} contacts, ${narrowerCost} credits). Do not reveal contacts yet.`,
+    };
+  }
+  return {
+    status: "preview",
+    league: leagueName,
+    seniority,
+    departments,
+    total_matches: preview.total,
+    credit_cost: creditCost,
+    reveal_cost: REVEAL_CREDIT_COST,
+    balance: account.balance,
+    facets: preview.facets,
+    sample: preview.sample,
+    suggestion,
+    instruction_to_agent: suggestion
+      ? "Retry preview_search with a suggested department tag before answering the user."
+      : "Tell the user the count, the filters you assumed, and the credit cost. Wait before create_list or reveal_contact.",
+  };
 }
 
 function jsonResult(payload: unknown, isError = false): ToolText {
