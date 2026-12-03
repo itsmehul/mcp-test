@@ -98,6 +98,37 @@ export function refundCredits(userId: string, cost: number, tool: string) {
   });
 }
 
+export function topUpCredits(userId: string, credits: number) {
+  ensureCreditAccount(userId);
+  return db.transaction((tx) => {
+    const account = tx
+      .select()
+      .from(creditAccounts)
+      .where(eq(creditAccounts.userId, userId))
+      .get();
+    const balance = account?.balance ?? 0;
+    const nextBalance = balance + credits;
+    if (account) {
+      tx.update(creditAccounts)
+        .set({ balance: nextBalance, updatedAt: new Date() })
+        .where(eq(creditAccounts.userId, userId))
+        .run();
+    }
+    tx.insert(creditLedger)
+      .values({
+        id: crypto.randomUUID(),
+        userId,
+        delta: credits,
+        balanceAfter: nextBalance,
+        reason: "topup",
+        tool: null,
+        createdAt: new Date(),
+      })
+      .run();
+    return { balance: nextBalance };
+  });
+}
+
 export function listLedger(userId: string, limit = 12) {
   return db
     .select()

@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { REVEAL_CREDIT_COST, SIGNUP_CREDITS } from "./constants";
+import { TopUpCard } from "./top-up-card";
 
 export type LedgerRow = {
   id: string;
@@ -46,6 +47,8 @@ export function CreditsScreen({
           revealed ({REVEAL_CREDIT_COST} each).
         </p>
       </div>
+
+      <TopUpCard />
 
       <Card className="gap-0 py-0 hover:border-border hover:bg-card">
         <CardHeader className="border-b px-5 py-4">
@@ -97,6 +100,7 @@ export function CreditsScreen({
 
 function ledgerLabel(entry: LedgerRow) {
   if (entry.reason === "signup") return "Opening grant";
+  if (entry.reason === "topup") return "Top up";
   if (entry.reason === "refund") return `Refund ${entry.tool ?? "query"}`;
   return entry.tool ?? "Query";
 }
