@@ -1,69 +1,105 @@
-import Image from "next/image";
+import Link from "next/link";
+import { connection } from "next/server";
+import { buttonVariants } from "@/components/ui/button";
+import { currentSession } from "@/features/auth/session";
+import { catalogStatus } from "@/features/breweries/query";
+import { BREWERY_DATASET_NAME } from "@/features/breweries/source";
+import { QUERY_CREDIT_COST, SIGNUP_CREDITS } from "@/features/credits/constants";
+import { cn } from "cn";
 
-export default function Home() {
+export const instant = false;
+
+const tools = [
+  ["search_breweries", "Name, city, state, country, postal code, or type."],
+  ["get_brewery", "One record by its catalog id."],
+  ["summarize_breweries", "Counts by type, country, and state."],
+  ["credit_balance", "Remaining credits. This call is free."],
+];
+
+export default async function HomePage() {
+  await connection();
+  const session = await currentSession();
+  const catalog = catalogStatus();
+  const mcpUrl = new URL("/api/mcp", process.env.BETTER_AUTH_URL ?? "http://localhost:3000").toString();
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="flex flex-col gap-12 pb-10">
+      <section className="max-w-2xl">
+        <p className="text-sm tracking-[0.18em] text-muted-foreground uppercase">
+          {BREWERY_DATASET_NAME}
+        </p>
+        <h1 className="mt-3 font-heading text-6xl leading-[0.95] tracking-tight sm:text-7xl">
+          Ask the cellar.
+        </h1>
+        <p className="mt-5 max-w-xl text-lg leading-8 text-muted-foreground">
+          A local catalog of breweries, queried over MCP. Sign up with email and password, take{" "}
+          {SIGNUP_CREDITS} credits, and spend {QUERY_CREDIT_COST} on each lookup.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          {session ? (
+            <Link href="/account" className={cn(buttonVariants())}>
+              Open account
+            </Link>
+          ) : (
+            <Link href="/sign-up" className={cn(buttonVariants())}>
+              Create account
+            </Link>
+          )}
+          <a
+            href="https://www.openbrewerydb.org/"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            Dataset source
+          </a>
+        </div>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        <Fact label="In SQLite" value={catalog.total.toLocaleString("en-US")} />
+        <Fact label="Credits on signup" value={String(SIGNUP_CREDITS)} />
+        <Fact label="Per query" value={String(QUERY_CREDIT_COST)} />
+      </section>
+
+      <section className="grid gap-8 sm:grid-cols-[1.2fr_0.8fr]">
+        <div>
+          <h2 className="font-heading text-3xl">Tools</h2>
+          <ul className="mt-4 divide-y divide-border border-y border-border">
+            {tools.map(([name, detail]) => (
+              <li key={name} className="grid gap-1 py-3 sm:grid-cols-[14rem_1fr] sm:gap-6">
+                <span className="font-mono text-sm">{name}</span>
+                <span className="text-sm text-muted-foreground">{detail}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="space-y-3">
+          <h2 className="font-heading text-3xl">Endpoint</h2>
+          <p className="font-mono text-sm break-all">{mcpUrl}</p>
+          <p className="text-sm leading-6 text-muted-foreground">
+            {catalog.syncedAt
+              ? `Last sync ${formatWhen(catalog.syncedAt)} UTC.`
+              : "The catalog is empty until you sync it with pnpm cli."}{" "}
+            Create a key on the account page and send it as a bearer token.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </section>
+    </div>
+  );
+}
+
+function formatWhen(value: Date) {
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(value);
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="border-t border-foreground/30 pt-3">
+      <p className="font-heading text-4xl">{value}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{label}</p>
     </div>
   );
 }
