@@ -6,6 +6,7 @@ export type AppRoute = {
 export const productRoutes: AppRoute[] = [
   { href: "/", label: "Catalog" },
   { href: "/tools", label: "Tools" },
+  { href: "/lists", label: "Lists" },
 ];
 
 export const accountRoutes: AppRoute[] = [

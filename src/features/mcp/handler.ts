@@ -1,10 +1,12 @@
 import {
   createMcpHandler,
   hostHeaderValidationResponse,
+  isLegacyRequest,
   localhostAllowedHostnames,
   McpServer,
   originValidationResponse,
   type AuthInfo,
+  type ServerContext,
 } from "@modelcontextprotocol/server";
 import * as z from "zod";
 import { auth } from "../auth/server";
@@ -15,7 +17,9 @@ import {
   createList,
   getList,
   lookupContact,
+  pageMatchedPeople,
   previewPeople,
+  previewPersonSearch,
   recordReveal,
   searchOrganisations,
   searchPeople,
@@ -33,24 +37,27 @@ import {
   taxonomyDocument,
   type Seniority,
 } from "../sportbnk/taxonomy";
+import { authorizeSearch, gateAnswerShape, requestStateOptions, type GateAnswers } from "./search-gate";
+import { serveLegacySession } from "./sessions";
 
 type ToolText = {
   content: [{ type: "text"; text: string }];
   isError?: boolean;
 };
 
-const handler = createMcpHandler(
-  ({ authInfo }) => {
-    const server = new McpServer({
+const modern = createMcpHandler(({ authInfo }) => buildServer(userIdFrom(authInfo)), { legacy: "reject" });
+
+function buildServer(userId: string) {
+  const server = new McpServer(
+    {
       name: "sportbnk",
       version: "1.0.0",
-    });
-    const userId = userIdFrom(authInfo);
-    registerTools(server, userId);
-    return server;
-  },
-  { responseMode: "json" },
-);
+    },
+    { requestState: requestStateOptions },
+  );
+  registerTools(server, userId);
+  return server;
+}
 
 // =========================================================================
 // #region 1. ENTRY POINT
@@ -78,7 +85,11 @@ export async function handleMcpRequest(request: Request) {
     scopes: ["sportbnk:read"],
     extra: { userId: verified.key.referenceId },
   };
-  return handler.fetch(request, { authInfo });
+  const userId = verified.key.referenceId;
+  if (await isLegacyRequest(request)) {
+    return serveLegacySession(request, authInfo, userId, () => buildServer(userId));
+  }
+  return modern.fetch(request, { authInfo });
 }
 
 // #endregion
@@ -132,7 +143,7 @@ function registerTools(server: McpServer, userId: string) {
     {
       title: "Search people",
       description:
-        "Search people after preview_search. Pass a resolved league name, one seniority, and one department from get_filter_options. Map decision-makers to C-Level, VP, Director, or Head of. Map commercial, partnerships, and sponsorship to Commercial & Sponsorship. Email and phone stay hidden until reveal_contact. Free. At most 25 rows.",
+        "Search people by name, organisation, or role. Returns a masked preview first, then asks the user to run the full search, save a list, or decline. After the full search it asks whether to save that list. For league and role requests prefer preview_search. Email and phone stay hidden until reveal_contact. Free. At most 25 rows.",
       inputSchema: z.object({
         name: z.string().max(80).optional().describe("Partial person name"),
         sport: z.string().max(40).optional().describe("Partial sport"),
@@ -154,26 +165,37 @@ function registerTools(server: McpServer, userId: string) {
         organisation: z.string().max(80).optional().describe("Partial organisation name"),
         page: z.number().int().min(1).max(40).optional().describe("Page number, starting at 1"),
         limit: z.number().int().min(1).max(25).optional().describe("Rows to return, max 25"),
+        ...gateAnswerShape,
       }),
     },
-    async (input) => {
+    async (input, ctx) => {
       const limit = input.limit ?? 20;
       const page = input.page ?? 1;
-      return jsonResult(
-        searchPeople(
-          {
-            name: input.name,
-            sport: input.sport,
-            league: input.league,
-            region: input.region,
-            role: input.role,
-            seniority: input.seniority,
-            department: input.department,
-            organisation: input.organisation,
-          },
-          limit,
-          (page - 1) * limit,
-        ),
+      const filters = {
+        name: input.name,
+        sport: input.sport,
+        league: input.league,
+        region: input.region,
+        role: input.role,
+        seniority: input.seniority,
+        department: input.department,
+        organisation: input.organisation,
+      };
+      const preview = previewPersonSearch(filters);
+      if (preview.total === 0) return jsonResult({ status: "no_matches", filters });
+      return authorizeSearch(
+        userId,
+        {
+          tool: "search_people",
+          filtersKey: JSON.stringify({ filters, limit, page }),
+          question: `${preview.total} people match. Run the full search, save them as a list, or decline. A list needs a name.`,
+          preview: { status: "preview", filters, total_matches: preview.total, sample: preview.sample },
+          personIds: preview.personIds,
+          runFull: () => searchPeople(filters, limit, (page - 1) * limit),
+        },
+        input,
+        ctx,
+        server,
       );
     },
   );
@@ -341,7 +363,7 @@ function registerResolution(server: McpServer, userId: string) {
     {
       title: "Preview search",
       description:
-        "Dry-run a people search. Free. Returns counts, department facets, masked samples, and credit cost. Does not reveal contacts. Pass leagueId from resolve_league. Unknown department tags return a suggestion instead of a hard error.",
+        "Preview a people search, then ask the user to run the full search or save a list. After the full search finishes, ask once more before saving that list. Free. Does not reveal contacts. Pass leagueId from resolve_league. Unknown department tags return a suggestion instead of a hard error.",
       inputSchema: z.object({
         leagueId: z.string().max(80).optional().describe("Canonical league id, such as efl_l1"),
         league: z.string().max(80).optional().describe("Loose league phrase, used only when leagueId is omitted"),
@@ -355,9 +377,10 @@ function registerResolution(server: McpServer, userId: string) {
           .max(8)
           .optional()
           .describe("Department tags. Use Commercial & Sponsorship for commercial, partnerships, and sponsorship."),
+        ...gateAnswerShape,
       }),
     },
-    async (input) => jsonResult(runPreview(userId, input)),
+    async (input, ctx) => authorizePreview(userId, input, ctx, server),
   );
 
   server.registerResource(
@@ -398,7 +421,8 @@ function registerResolution(server: McpServer, userId: string) {
               "5. Call preview_search. It costs nothing and returns masked samples.",
               "6. If the preview includes a suggestion, retry with those department tags before telling the user the search failed.",
               "7. Budget: if credit cost is above the balance, ask whether to narrow to C-Level and Director. Do not reveal contacts.",
-              "8. Present the preview count and credit cost, then wait for the user before create_list or reveal_contact.",
+              "8. preview_search asks the user to run the full search, save a list, or decline. Never answer for the user, and do not call create_list yourself.",
+              "9. After the full search, it asks whether to save that list. If the result says awaiting_user, ask the user and wait.",
             ].join("\n"),
           },
         },
@@ -406,6 +430,60 @@ function registerResolution(server: McpServer, userId: string) {
     }),
   );
 }
+
+function authorizePreview(
+  userId: string,
+  input: {
+    leagueId?: string;
+    league?: string;
+    seniority?: Seniority[];
+    departments?: string[];
+  } & GateAnswers,
+  ctx: ServerContext,
+  server: McpServer,
+) {
+  const preview = runPreview(userId, input);
+  if (!isPreviewReady(preview) || preview.suggestion) return jsonResult(preview);
+  return authorizeSearch(
+    userId,
+    {
+      tool: "preview_search",
+      filtersKey: JSON.stringify([preview.league, preview.seniority, preview.departments]),
+      question: previewQuestion(preview),
+      preview,
+      personIds: preview.personIds,
+      runFull: () => pageMatchedPeople(preview.league, preview.seniority, preview.departments),
+    },
+    input,
+    ctx,
+    server,
+  );
+}
+
+function previewQuestion(preview: PreviewReady) {
+  const filters = [
+    preview.seniority.length > 0 ? preview.seniority.join(", ") : "any seniority",
+    preview.departments.length > 0 ? preview.departments.join(", ") : "any department",
+  ].join("; ");
+  return `${preview.league}: ${preview.total_matches} people (${filters}). Revealing them would cost ${preview.credit_cost} credits. Run the full search, save a list, or decline. A list needs a name.`;
+}
+
+function isPreviewReady(value: { status: string }): value is PreviewReady {
+  if (value.status !== "preview") return false;
+  const ids = "personIds" in value ? value.personIds : undefined;
+  return Array.isArray(ids);
+}
+
+type PreviewReady = {
+  status: "preview";
+  league: string;
+  seniority: Seniority[];
+  departments: string[];
+  total_matches: number;
+  credit_cost: number;
+  personIds: string[];
+  suggestion?: string;
+};
 
 function runPreview(
   userId: string,
@@ -453,25 +531,8 @@ function previewPayload(userId: string, leagueName: string, seniority: Seniority
           .map((facet) => `'${facet.department}' (${facet.contacts} contacts)`)
           .join(", ")}].`
       : undefined;
-  if (preview.total > 0 && creditCost > account.balance) {
-    const narrowerCost = preview.narrowerTotal * REVEAL_CREDIT_COST;
-    return {
-      status: "clarification_needed",
-      reason: "budget_scope",
-      league: leagueName,
-      total_matches: preview.total,
-      credit_cost: creditCost,
-      balance: account.balance,
-      reveal_cost: REVEAL_CREDIT_COST,
-      narrower: {
-        seniority: ["C-Level", "Director"],
-        total_matches: preview.narrowerTotal,
-        credit_cost: narrowerCost,
-      },
-      suggestion,
-      instruction_to_agent: `Found ${preview.total} contacts (${creditCost} credits). The balance is ${account.balance}. Ask whether to narrow to C-Level and Director only (${preview.narrowerTotal} contacts, ${narrowerCost} credits). Do not reveal contacts yet.`,
-    };
-  }
+  const narrowerCost = preview.narrowerTotal * REVEAL_CREDIT_COST;
+  const overBudget = preview.total > 0 && creditCost > account.balance;
   return {
     status: "preview",
     league: leagueName,
@@ -483,7 +544,17 @@ function previewPayload(userId: string, leagueName: string, seniority: Seniority
     balance: account.balance,
     facets: preview.facets,
     sample: preview.sample,
+    personIds: preview.personIds,
     suggestion,
+    budget: overBudget
+      ? {
+          balance: account.balance,
+          narrower:
+            preview.narrowerTotal < preview.total
+              ? { seniority: ["C-Level", "Director"], total_matches: preview.narrowerTotal, credit_cost: narrowerCost }
+              : undefined,
+        }
+      : undefined,
     instruction_to_agent: suggestion
       ? "Retry preview_search with a suggested department tag before answering the user."
       : "Tell the user the count, the filters you assumed, and the credit cost. Wait before create_list or reveal_contact.",

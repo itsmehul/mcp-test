@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "../records/client";
 import { ensureCatalog } from "./seed";
 import { listItems, lists, organisations, people, reveals, type ORG_KINDS } from "./schema";
@@ -70,37 +70,16 @@ export function searchPeople(filters: PersonFilters, limit = 20, offset = 0) {
   };
 }
 
+const LIST_CAP = 50;
+
 export function previewPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
-  ensureCatalog();
-  const rows = peopleRows({ league: leagueName }).filter((row) => row.league === leagueName);
-  const classified = rows.map((row) => ({ ...row, ...classifyRole(row.role) }));
-  const inSeniority =
-    seniorities.length === 0
-      ? classified
-      : classified.filter((row) => seniorities.includes(row.seniority));
-  const requested = departments.map((department) => department.trim()).filter(Boolean);
-  const known = new Set<string>(DEPARTMENTS);
-  const unknownDepartments = requested.filter((department) => !known.has(department));
-  const selected = requested.filter((department): department is Department => known.has(department));
-  const matched =
-    requested.length === 0
-      ? inSeniority
-      : inSeniority.filter((row) => row.department !== "Other" && selected.includes(row.department));
-  const facets = DEPARTMENTS.map((department) => ({
-    department,
-    contacts: inSeniority.filter((row) => row.department === department).length,
-  })).filter((facet) => facet.contacts > 0);
-  const narrower = inSeniority.filter(
-    (row) =>
-      (row.seniority === "C-Level" || row.seniority === "Director") &&
-      (selected.length === 0 || (row.department !== "Other" && selected.includes(row.department))),
-  );
+  const collected = collectMatchedPeople(leagueName, seniorities, departments);
   return {
-    total: matched.length,
-    facets,
-    unknownDepartments,
-    narrowerTotal: narrower.length,
-    sample: matched.slice(0, 5).map((row) => ({
+    total: collected.matched.length,
+    facets: collected.facets,
+    unknownDepartments: collected.unknownDepartments,
+    narrowerTotal: collected.narrowerTotal,
+    sample: collected.matched.slice(0, 5).map((row) => ({
       id: row.id,
       name: maskName(row.name),
       role: row.role,
@@ -108,6 +87,32 @@ export function previewPeople(leagueName: string, seniorities: Seniority[], depa
       department: row.department,
       organisation: row.organisationName,
     })),
+    personIds: collected.matched.slice(0, LIST_CAP).map((row) => row.id),
+  };
+}
+
+export function previewPersonSearch(filters: PersonFilters) {
+  ensureCatalog();
+  const matched = peopleRows(filters).filter((row) => roleMatches(row.role, filters));
+  return {
+    total: matched.length,
+    sample: matched.slice(0, 5).map((row) => ({
+      id: row.id,
+      name: maskName(row.name),
+      role: row.role,
+      organisation: row.organisationName,
+    })),
+    personIds: matched.slice(0, LIST_CAP).map((row) => row.id),
+  };
+}
+
+export function pageMatchedPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
+  const collected = collectMatchedPeople(leagueName, seniorities, departments);
+  return {
+    total: collected.matched.length,
+    limit: PAGE_CAP,
+    people: collected.matched.slice(0, PAGE_CAP).map(presentPerson),
+    personIds: collected.matched.slice(0, LIST_CAP).map((row) => row.id),
   };
 }
 
@@ -179,6 +184,20 @@ export function getList(userId: string, listId: string) {
   const list = readList(userId, listId);
   if (!list) return { found: false as const, id: listId };
   return { found: true as const, list };
+}
+
+export function listSavedLists(userId: string) {
+  ensureCatalog();
+  const owned = db
+    .select()
+    .from(lists)
+    .where(eq(lists.userId, userId))
+    .orderBy(desc(lists.updatedAt))
+    .all();
+  return owned.flatMap((row) => {
+    const list = readList(userId, row.id);
+    return list ? [list] : [];
+  });
 }
 
 export function lookupContact(userId: string, personId: string) {
@@ -347,6 +366,32 @@ function unique(ids: string[] | undefined) {
 // #region 3. FILTERS
 // Case-insensitive contains on the catalog columns
 // =========================================================================
+
+function collectMatchedPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
+  ensureCatalog();
+  const rows = peopleRows({ league: leagueName }).filter((row) => row.league === leagueName);
+  const classified = rows.map((row) => ({ ...row, ...classifyRole(row.role) }));
+  const inSeniority =
+    seniorities.length === 0 ? classified : classified.filter((row) => seniorities.includes(row.seniority));
+  const requested = departments.map((department) => department.trim()).filter(Boolean);
+  const known = new Set<string>(DEPARTMENTS);
+  const unknownDepartments = requested.filter((department) => !known.has(department));
+  const selected = requested.filter((department): department is Department => known.has(department));
+  const matched =
+    requested.length === 0
+      ? inSeniority
+      : inSeniority.filter((row) => row.department !== "Other" && selected.includes(row.department));
+  const facets = DEPARTMENTS.map((department) => ({
+    department,
+    contacts: inSeniority.filter((row) => row.department === department).length,
+  })).filter((facet) => facet.contacts > 0);
+  const narrower = inSeniority.filter(
+    (row) =>
+      (row.seniority === "C-Level" || row.seniority === "Director") &&
+      (selected.length === 0 || (row.department !== "Other" && selected.includes(row.department))),
+  );
+  return { matched, facets, unknownDepartments, narrowerTotal: narrower.length };
+}
 
 function peopleRows(filters: PersonFilters) {
   return db
