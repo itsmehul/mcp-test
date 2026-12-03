@@ -33,34 +33,33 @@ const PAGE_CAP = 25;
 // Search the catalog, manage lists, or reveal a contact
 // =========================================================================
 
-export function catalogStatus() {
-  ensureCatalog();
-  const organisationsCount = db.select({ value: count() }).from(organisations).get()?.value ?? 0;
-  const peopleCount = db.select({ value: count() }).from(people).get()?.value ?? 0;
+export async function catalogStatus() {
+  await ensureCatalog();
+  const organisationsCount = (await one(db.select({ value: count() }).from(organisations)))?.value ?? 0;
+  const peopleCount = (await one(db.select({ value: count() }).from(people)))?.value ?? 0;
   return { organisations: organisationsCount, people: peopleCount };
 }
 
-export function searchOrganisations(filters: OrganisationFilters, limit = 20, offset = 0) {
-  ensureCatalog();
+export async function searchOrganisations(filters: OrganisationFilters, limit = 20, offset = 0) {
+  await ensureCatalog();
   const where = organisationWhere(filters);
   const take = clamp(limit);
-  const rows = db
+  const rows = await db
     .select()
     .from(organisations)
     .where(where)
     .orderBy(asc(organisations.name))
     .limit(take)
-    .offset(Math.max(0, offset))
-    .all();
-  const total = db.select({ value: count() }).from(organisations).where(where).get()?.value ?? 0;
+    .offset(Math.max(0, offset));
+  const total = (await one(db.select({ value: count() }).from(organisations).where(where)))?.value ?? 0;
   return { total, limit: take, offset: Math.max(0, offset), organisations: rows };
 }
 
-export function searchPeople(filters: PersonFilters, limit = 20, offset = 0) {
-  ensureCatalog();
+export async function searchPeople(filters: PersonFilters, limit = 20, offset = 0) {
+  await ensureCatalog();
   const take = clamp(limit);
   const skip = Math.max(0, offset);
-  const rows = peopleRows(filters);
+  const rows = await peopleRows(filters);
   const matched = rows.filter((row) => roleMatches(row.role, filters));
   return {
     total: matched.length,
@@ -72,8 +71,8 @@ export function searchPeople(filters: PersonFilters, limit = 20, offset = 0) {
 
 const LIST_CAP = 50;
 
-export function previewPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
-  const collected = collectMatchedPeople(leagueName, seniorities, departments);
+export async function previewPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
+  const collected = await collectMatchedPeople(leagueName, seniorities, departments);
   return {
     total: collected.matched.length,
     facets: collected.facets,
@@ -91,9 +90,9 @@ export function previewPeople(leagueName: string, seniorities: Seniority[], depa
   };
 }
 
-export function previewPersonSearch(filters: PersonFilters) {
-  ensureCatalog();
-  const matched = peopleRows(filters).filter((row) => roleMatches(row.role, filters));
+export async function previewPersonSearch(filters: PersonFilters) {
+  await ensureCatalog();
+  const matched = (await peopleRows(filters)).filter((row) => roleMatches(row.role, filters));
   return {
     total: matched.length,
     sample: matched.slice(0, 5).map((row) => ({
@@ -106,8 +105,8 @@ export function previewPersonSearch(filters: PersonFilters) {
   };
 }
 
-export function pageMatchedPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
-  const collected = collectMatchedPeople(leagueName, seniorities, departments);
+export async function pageMatchedPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
+  const collected = await collectMatchedPeople(leagueName, seniorities, departments);
   return {
     total: collected.matched.length,
     limit: PAGE_CAP,
@@ -116,25 +115,25 @@ export function pageMatchedPeople(leagueName: string, seniorities: Seniority[], 
   };
 }
 
-export function createList(
+export async function createList(
   userId: string,
   name: string,
   organisationIds: string[] = [],
   personIds: string[] = [],
 ) {
-  ensureCatalog();
-  const missing = missingIds(organisationIds, personIds);
+  await ensureCatalog();
+  const missing = await missingIds(organisationIds, personIds);
   if (missing) return { ok: false as const, ...missing };
   const now = new Date();
   const id = crypto.randomUUID();
-  db.transaction((tx) => {
-    tx.insert(lists).values({ id, userId, name, createdAt: now, updatedAt: now }).run();
-    insertItems(tx, id, organisationIds, personIds);
+  await db.transaction(async (tx) => {
+    await tx.insert(lists).values({ id, userId, name, createdAt: now, updatedAt: now });
+    await insertItems(tx, id, organisationIds, personIds);
   });
-  return { ok: true as const, list: readList(userId, id) };
+  return { ok: true as const, list: await readList(userId, id) };
 }
 
-export function updateList(
+export async function updateList(
   userId: string,
   listId: string,
   input: {
@@ -145,85 +144,82 @@ export function updateList(
     removePersonIds?: string[];
   },
 ) {
-  ensureCatalog();
-  const existing = ownedList(userId, listId);
+  await ensureCatalog();
+  const existing = await ownedList(userId, listId);
   if (!existing) return { ok: false as const, error: "List not found." };
   const addOrganisations = unique(input.addOrganisationIds);
   const addPeople = unique(input.addPersonIds);
-  const missing = missingIds(addOrganisations, addPeople);
+  const missing = await missingIds(addOrganisations, addPeople);
   if (missing) return { ok: false as const, ...missing };
-  db.transaction((tx) => {
-    tx.update(lists)
+  await db.transaction(async (tx) => {
+    await tx
+      .update(lists)
       .set({
         name: input.name?.trim() || existing.name,
         updatedAt: new Date(),
       })
-      .where(eq(lists.id, listId))
-      .run();
+      .where(eq(lists.id, listId));
     const removeOrganisations = unique(input.removeOrganisationIds);
     const removePeople = unique(input.removePersonIds);
     if (removeOrganisations.length > 0) {
-      tx.delete(listItems)
-        .where(
-          and(eq(listItems.listId, listId), inArray(listItems.organisationId, removeOrganisations)),
-        )
-        .run();
+      await tx
+        .delete(listItems)
+        .where(and(eq(listItems.listId, listId), inArray(listItems.organisationId, removeOrganisations)));
     }
     if (removePeople.length > 0) {
-      tx.delete(listItems)
-        .where(and(eq(listItems.listId, listId), inArray(listItems.personId, removePeople)))
-        .run();
+      await tx
+        .delete(listItems)
+        .where(and(eq(listItems.listId, listId), inArray(listItems.personId, removePeople)));
     }
-    insertItems(tx, listId, addOrganisations, addPeople);
+    await insertItems(tx, listId, addOrganisations, addPeople);
   });
-  return { ok: true as const, list: readList(userId, listId) };
+  return { ok: true as const, list: await readList(userId, listId) };
 }
 
-export function getList(userId: string, listId: string) {
-  ensureCatalog();
-  const list = readList(userId, listId);
+export async function getList(userId: string, listId: string) {
+  await ensureCatalog();
+  const list = await readList(userId, listId);
   if (!list) return { found: false as const, id: listId };
   return { found: true as const, list };
 }
 
-export function lookupContact(userId: string, personId: string) {
-  ensureCatalog();
-  const person = db.select().from(people).where(eq(people.id, personId)).get();
+export async function lookupContact(userId: string, personId: string) {
+  await ensureCatalog();
+  const person = await one(db.select().from(people).where(eq(people.id, personId)));
   if (!person) return { found: false as const, id: personId };
-  const prior = db
-    .select()
-    .from(reveals)
-    .where(and(eq(reveals.userId, userId), eq(reveals.personId, personId)))
-    .get();
+  const prior = await one(
+    db
+      .select()
+      .from(reveals)
+      .where(and(eq(reveals.userId, userId), eq(reveals.personId, personId))),
+  );
   return {
     found: true as const,
     alreadyRevealed: Boolean(prior),
-    contact: presentContact(person),
+    contact: await presentContact(person),
   };
 }
 
-export function recordReveal(userId: string, personId: string) {
-  db.insert(reveals)
+export async function recordReveal(userId: string, personId: string) {
+  await db
+    .insert(reveals)
     .values({ userId, personId, revealedAt: new Date() })
-    .onConflictDoNothing()
-    .run();
+    .onConflictDoNothing();
 }
 
-export function revealedContacts(userId: string, personIds: string[]) {
-  ensureCatalog();
+export async function revealedContacts(userId: string, personIds: string[]) {
+  await ensureCatalog();
   if (personIds.length === 0) return [];
-  const unlocked = db
+  const unlocked = await db
     .select({ personId: reveals.personId })
     .from(reveals)
-    .where(and(eq(reveals.userId, userId), inArray(reveals.personId, personIds)))
-    .all();
+    .where(and(eq(reveals.userId, userId), inArray(reveals.personId, personIds)));
   if (unlocked.length === 0) return [];
   const ids = unlocked.map((row) => row.personId);
   return db
     .select({ id: people.id, email: people.email, phone: people.phone })
     .from(people)
-    .where(inArray(people.id, ids))
-    .all();
+    .where(inArray(people.id, ids));
 }
 
 // #endregion
@@ -235,7 +231,7 @@ export function revealedContacts(userId: string, personIds: string[]) {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-function insertItems(tx: Tx, listId: string, organisationIds: string[], personIds: string[]) {
+async function insertItems(tx: Tx, listId: string, organisationIds: string[], personIds: string[]) {
   const rows = [
     ...organisationIds.map((organisationId) => ({
       id: crypto.randomUUID(),
@@ -251,23 +247,23 @@ function insertItems(tx: Tx, listId: string, organisationIds: string[], personId
     })),
   ];
   if (rows.length === 0) return;
-  tx.insert(listItems).values(rows).onConflictDoNothing().run();
+  await tx.insert(listItems).values(rows).onConflictDoNothing();
 }
 
-function readList(userId: string, listId: string) {
-  const list = ownedList(userId, listId);
+async function readList(userId: string, listId: string) {
+  const list = await ownedList(userId, listId);
   if (!list) return null;
-  const items = db.select().from(listItems).where(eq(listItems.listId, listId)).all();
+  const items = await db.select().from(listItems).where(eq(listItems.listId, listId));
   const organisationIds = items.flatMap((item) => (item.organisationId ? [item.organisationId] : []));
   const personIds = items.flatMap((item) => (item.personId ? [item.personId] : []));
   const organisationRows =
     organisationIds.length === 0
       ? []
-      : db.select().from(organisations).where(inArray(organisations.id, organisationIds)).all();
+      : await db.select().from(organisations).where(inArray(organisations.id, organisationIds));
   const personRows =
     personIds.length === 0
       ? []
-      : db
+      : await db
           .select({
             id: people.id,
             name: people.name,
@@ -279,8 +275,7 @@ function readList(userId: string, listId: string) {
           })
           .from(people)
           .innerJoin(organisations, eq(people.organisationId, organisations.id))
-          .where(inArray(people.id, personIds))
-          .all();
+          .where(inArray(people.id, personIds));
   return {
     id: list.id,
     name: list.name,
@@ -303,12 +298,10 @@ function readList(userId: string, listId: string) {
   };
 }
 
-function presentContact(person: typeof people.$inferSelect) {
-  const organisation = db
-    .select()
-    .from(organisations)
-    .where(eq(organisations.id, person.organisationId))
-    .get();
+async function presentContact(person: typeof people.$inferSelect) {
+  const organisation = await one(
+    db.select().from(organisations).where(eq(organisations.id, person.organisationId)),
+  );
   return {
     id: person.id,
     name: person.name,
@@ -320,29 +313,17 @@ function presentContact(person: typeof people.$inferSelect) {
 }
 
 function ownedList(userId: string, listId: string) {
-  return db
-    .select()
-    .from(lists)
-    .where(and(eq(lists.id, listId), eq(lists.userId, userId)))
-    .get();
+  return one(db.select().from(lists).where(and(eq(lists.id, listId), eq(lists.userId, userId))));
 }
 
-function missingIds(organisationIds: string[], personIds: string[]) {
-  const organisationsMissing = absent(organisationIds, (ids) =>
-    db
-      .select({ id: organisations.id })
-      .from(organisations)
-      .where(inArray(organisations.id, ids))
-      .all()
-      .map((row) => row.id),
+async function missingIds(organisationIds: string[], personIds: string[]) {
+  const organisationsMissing = await absent(organisationIds, async (ids) =>
+    (await db.select({ id: organisations.id }).from(organisations).where(inArray(organisations.id, ids))).map(
+      (row) => row.id,
+    ),
   );
-  const peopleMissing = absent(personIds, (ids) =>
-    db
-      .select({ id: people.id })
-      .from(people)
-      .where(inArray(people.id, ids))
-      .all()
-      .map((row) => row.id),
+  const peopleMissing = await absent(personIds, async (ids) =>
+    (await db.select({ id: people.id }).from(people).where(inArray(people.id, ids))).map((row) => row.id),
   );
   if (organisationsMissing.length === 0 && peopleMissing.length === 0) return null;
   return {
@@ -352,11 +333,16 @@ function missingIds(organisationIds: string[], personIds: string[]) {
   };
 }
 
-function absent(ids: string[], present: (ids: string[]) => string[]) {
+async function absent(ids: string[], present: (ids: string[]) => Promise<string[]>) {
   const uniqueIds = unique(ids);
   if (uniqueIds.length === 0) return [];
-  const found = new Set(present(uniqueIds));
+  const found = new Set(await present(uniqueIds));
   return uniqueIds.filter((id) => !found.has(id));
+}
+
+async function one<T>(query: Promise<T[]>) {
+  const rows = await query;
+  return rows[0];
 }
 
 function unique(ids: string[] | undefined) {
@@ -370,9 +356,9 @@ function unique(ids: string[] | undefined) {
 // Case-insensitive contains on the catalog columns
 // =========================================================================
 
-function collectMatchedPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
-  ensureCatalog();
-  const rows = peopleRows({ league: leagueName }).filter((row) => row.league === leagueName);
+async function collectMatchedPeople(leagueName: string, seniorities: Seniority[], departments: string[]) {
+  await ensureCatalog();
+  const rows = (await peopleRows({ league: leagueName })).filter((row) => row.league === leagueName);
   const classified = rows.map((row) => ({ ...row, ...classifyRole(row.role) }));
   const inSeniority =
     seniorities.length === 0 ? classified : classified.filter((row) => seniorities.includes(row.seniority));
@@ -411,11 +397,12 @@ function peopleRows(filters: PersonFilters) {
     .from(people)
     .innerJoin(organisations, eq(people.organisationId, organisations.id))
     .where(personWhere(filters))
-    .orderBy(asc(people.name))
-    .all();
+    .orderBy(asc(people.name));
 }
 
-function presentPerson(row: ReturnType<typeof peopleRows>[number]) {
+type PersonRow = Awaited<ReturnType<typeof peopleRows>>[number];
+
+function presentPerson(row: PersonRow) {
   return {
     id: row.id,
     name: row.name,

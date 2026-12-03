@@ -1,18 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 
 export const databasePath = path.join(process.cwd(), "data", "app.db");
 
 function createDatabase() {
-  fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-  const sqlite = new Database(databasePath);
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  sqlite.pragma("busy_timeout = 5000");
-  return drizzle(sqlite, { schema });
+  const url = process.env.TURSO_DATABASE_URL;
+  const client = url
+    ? createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN })
+    : createClient({ url: `file:${databasePath}` });
+  if (!url) fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+  return drizzle(client, { schema });
 }
 
 const globalForDatabase = globalThis as unknown as {

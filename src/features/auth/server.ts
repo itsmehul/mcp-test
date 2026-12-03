@@ -29,7 +29,7 @@ export const auth = betterAuth({
       create: {
         after: async (user) => {
           try {
-            ensureCreditAccount(user.id);
+            void ensureCreditAccount(user.id);
           } catch (error) {
             console.error("Could not provision credits during signup", error);
           }

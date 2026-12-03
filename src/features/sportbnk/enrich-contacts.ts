@@ -15,13 +15,13 @@ export async function enrichContactsAction(personIds: string[]) {
   const contacts: { id: string; email: string; phone: string }[] = [];
 
   for (const personId of unique) {
-    const preview = lookupContact(session.user.id, personId);
+    const preview = await lookupContact(session.user.id, personId);
     if (!preview.found) continue;
     if (preview.alreadyRevealed) {
       contacts.push(contactFields(preview.contact));
       continue;
     }
-    const charge = spendCredits(session.user.id, REVEAL_CREDIT_COST, "reveal_contact");
+    const charge = await spendCredits(session.user.id, REVEAL_CREDIT_COST, "reveal_contact");
     if (!charge.ok) {
       return {
         ok: false as const,
@@ -30,10 +30,10 @@ export async function enrichContactsAction(personIds: string[]) {
       };
     }
     try {
-      recordReveal(session.user.id, personId);
+      await recordReveal(session.user.id, personId);
       contacts.push(contactFields(preview.contact));
     } catch (error) {
-      refundCredits(session.user.id, REVEAL_CREDIT_COST, "reveal_contact");
+      await refundCredits(session.user.id, REVEAL_CREDIT_COST, "reveal_contact");
       const message = error instanceof Error ? error.message : "Enrichment failed.";
       return { ok: false as const, error: message, contacts };
     }

@@ -16,8 +16,8 @@ export default async function CreditsPage() {
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect("/sign-in");
 
-  const account = ensureCreditAccount(session.user.id);
-  const ledger = listLedger(session.user.id);
+  const account = await ensureCreditAccount(session.user.id);
+  const ledger = await listLedger(session.user.id);
 
   return (
     <CreditsScreen

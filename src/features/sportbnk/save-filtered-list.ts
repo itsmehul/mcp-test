@@ -19,7 +19,7 @@ export async function saveFilteredListAction(input: {
     return { ok: false as const, error: "Nothing matches these filters." };
   }
 
-  const result = createList(session.user.id, name, input.organisationIds, input.personIds);
+  const result = await createList(session.user.id, name, input.organisationIds, input.personIds);
   if (!result.ok || !result.list) {
     return { ok: false as const, error: result.ok ? "Could not save the list." : result.error };
   }

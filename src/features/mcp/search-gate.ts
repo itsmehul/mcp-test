@@ -17,7 +17,7 @@ export type SearchGate = {
   question: string;
   preview: unknown;
   personIds: string[];
-  runFull: () => { total: number; people: unknown[] };
+  runFull: () => Promise<{ total: number; people: unknown[] }>;
 };
 
 export type GateAnswers = {
@@ -99,7 +99,7 @@ export async function authorizeSearch(
     return saveList(ctx, userId, gate, name, undefined, prompts, { ...state, decision });
   }
 
-  const search = gate.runFull();
+  const search = await gate.runFull();
   if (declined(responses, "save_list")) return json({ status: "searched", preview: gate.preview, search });
   const save: Save | undefined =
     acceptedContent(responses, "save_list", saveDecision) ??
@@ -132,7 +132,7 @@ async function saveList(
   userId: string,
   gate: SearchGate,
   listName: string | undefined,
-  search: ReturnType<SearchGate["runFull"]> | undefined,
+  search: Awaited<ReturnType<SearchGate["runFull"]>> | undefined,
   prompts: boolean,
   state: GateState,
 ): Promise<GateResult> {
@@ -140,7 +140,7 @@ async function saveList(
     if (!prompts) return askAgent(gate, "list_name", { preview: gate.preview, search });
     return ask(ctx, "list_name", `Name the list for these ${gate.personIds.length} people.`, nameOnly, state);
   }
-  const created = createList(userId, listName, [], gate.personIds);
+  const created = await createList(userId, listName, [], gate.personIds);
   if (!created.ok) return json(created, true);
   return json({ status: search ? "searched" : "listed", preview: gate.preview, search, list: created.list });
 }

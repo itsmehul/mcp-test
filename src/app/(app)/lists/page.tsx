@@ -16,7 +16,7 @@ export default async function ListsPage() {
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect("/sign-in");
 
-  const saved = listSavedLists(session.user.id);
+  const saved = await listSavedLists(session.user.id);
 
   return <ListsScreen saved={saved} />;
 }

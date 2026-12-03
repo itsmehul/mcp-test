@@ -13,7 +13,7 @@ export async function mockTopUpAction(packId: string) {
   const pack = TOP_UP_PACKS.find((item) => item.id === packId);
   if (!pack) return { error: "That pack is not available." };
 
-  topUpCredits(session.user.id, pack.credits);
+  await topUpCredits(session.user.id, pack.credits);
   revalidatePath("/credits");
   return { ok: true as const, credits: pack.credits };
 }

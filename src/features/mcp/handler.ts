@@ -126,7 +126,7 @@ function registerTools(server: McpServer, userId: string) {
       const limit = input.limit ?? 20;
       const page = input.page ?? 1;
       return jsonResult(
-        searchOrganisations(
+        await searchOrganisations(
           {
             name: input.name,
             sport: input.sport,
@@ -187,7 +187,7 @@ function registerTools(server: McpServer, userId: string) {
         department: input.department,
         organisation: input.organisation,
       };
-      const preview = previewPersonSearch(filters);
+      const preview = await previewPersonSearch(filters);
       if (preview.total === 0) return jsonResult({ status: "no_matches", filters });
       return authorizeSearch(
         userId,
@@ -220,7 +220,7 @@ function registerTools(server: McpServer, userId: string) {
       }),
     },
     async (input) => {
-      const result = createList(userId, input.name, input.organisationIds, input.personIds);
+      const result = await createList(userId, input.name, input.organisationIds, input.personIds);
       return jsonResult(result, !result.ok);
     },
   );
@@ -242,7 +242,7 @@ function registerTools(server: McpServer, userId: string) {
       }),
     },
     async (input) => {
-      const result = updateList(userId, input.id, input);
+      const result = await updateList(userId, input.id, input);
       return jsonResult(result, !result.ok);
     },
   );
@@ -259,7 +259,7 @@ function registerTools(server: McpServer, userId: string) {
       }),
     },
     async ({ id }) => {
-      const result = getList(userId, id);
+      const result = await getList(userId, id);
       return jsonResult(result, !result.found);
     },
   );
@@ -276,17 +276,17 @@ function registerTools(server: McpServer, userId: string) {
       }),
     },
     async ({ personId }) => {
-      if (catalogStatus().organisations === 0) {
+      if ((await catalogStatus()).organisations === 0) {
         return jsonResult({ error: "The Sportbnk catalog is empty." }, true);
       }
-      const preview = lookupContact(userId, personId);
+      const preview = await lookupContact(userId, personId);
       if (!preview.found) {
         return jsonResult({ found: false, id: personId }, true);
       }
       if (preview.alreadyRevealed) {
         return jsonResult({ charged: false, contact: preview.contact });
       }
-      const charge = spendCredits(userId, REVEAL_CREDIT_COST, "reveal_contact");
+      const charge = await spendCredits(userId, REVEAL_CREDIT_COST, "reveal_contact");
       if (!charge.ok) {
         return jsonResult(
           { error: "Not enough credits.", balance: charge.balance, cost: REVEAL_CREDIT_COST },
@@ -294,10 +294,10 @@ function registerTools(server: McpServer, userId: string) {
         );
       }
       try {
-        recordReveal(userId, personId);
+        await recordReveal(userId, personId);
         return jsonResult({ charged: true, contact: preview.contact });
       } catch (error) {
-        const refund = refundCredits(userId, REVEAL_CREDIT_COST, "reveal_contact");
+        const refund = await refundCredits(userId, REVEAL_CREDIT_COST, "reveal_contact");
         const message = error instanceof Error ? error.message : "Reveal failed.";
         return jsonResult({ error: message, creditsRemaining: refund.balance }, true);
       }
@@ -314,7 +314,7 @@ function registerTools(server: McpServer, userId: string) {
       inputSchema: z.object({}),
     },
     async () => {
-      const account = ensureCreditAccount(userId);
+      const account = await ensureCreditAccount(userId);
       return jsonResult({
         balance: account.balance,
         revealCost: REVEAL_CREDIT_COST,
@@ -459,7 +459,7 @@ function registerResolution(server: McpServer, userId: string, catalog: DomainTo
   );
 }
 
-function authorizePreview(
+async function authorizePreview(
   userId: string,
   input: {
     leagueId?: string;
@@ -470,7 +470,7 @@ function authorizePreview(
   ctx: ServerContext,
   server: McpServer,
 ) {
-  const preview = runPreview(userId, input);
+  const preview = await runPreview(userId, input);
   if (!isPreviewReady(preview) || preview.suggestion) return jsonResult(preview);
   return authorizeSearch(
     userId,
@@ -513,7 +513,7 @@ type PreviewReady = {
   suggestion?: string;
 };
 
-function runPreview(
+async function runPreview(
   userId: string,
   input: {
     leagueId?: string;
@@ -549,9 +549,9 @@ function runPreview(
   return previewPayload(userId, league.name, input.seniority ?? [], input.departments ?? []);
 }
 
-function previewPayload(userId: string, leagueName: string, seniority: Seniority[], departments: string[]) {
-  const preview = previewPeople(leagueName, seniority, departments);
-  const account = ensureCreditAccount(userId);
+async function previewPayload(userId: string, leagueName: string, seniority: Seniority[], departments: string[]) {
+  const preview = await previewPeople(leagueName, seniority, departments);
+  const account = await ensureCreditAccount(userId);
   const creditCost = preview.total * REVEAL_CREDIT_COST;
   const suggestion =
     preview.unknownDepartments.length > 0

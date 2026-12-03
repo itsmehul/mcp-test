@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/lists/[id]">): Pr
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) return { title: "List" };
 
-  const result = getSavedList(session.user.id, id);
+  const result = await getSavedList(session.user.id, id);
   return { title: result.found ? result.list.name : "List" };
 }
 
@@ -27,13 +27,15 @@ export default async function ListDetailPage({ params }: PageProps<"/lists/[id]"
   const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect("/sign-in");
 
-  const result = getSavedList(session.user.id, id);
+  const result = await getSavedList(session.user.id, id);
   if (!result.found) notFound();
 
   const enrichment = Object.fromEntries(
-    revealedContacts(
-      session.user.id,
-      result.list.people.map((person) => person.id),
+    (
+      await revealedContacts(
+        session.user.id,
+        result.list.people.map((person) => person.id),
+      )
     ).map((contact) => [contact.id, { email: contact.email, phone: contact.phone }]),
   );
 

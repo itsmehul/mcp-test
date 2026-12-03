@@ -8,7 +8,7 @@ export const instant = false;
 export default async function CatalogPage() {
   await connection();
   const session = await currentSession();
-  const catalog = catalogStatus();
+  const catalog = await catalogStatus();
 
   return (
     <CatalogScreen

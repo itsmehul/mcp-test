@@ -4,8 +4,8 @@ import { getList } from "./query";
 import { listItems, lists } from "./schema";
 import { ensureCatalog } from "./seed";
 
-export function listSavedLists(userId: string) {
-  ensureCatalog();
+export async function listSavedLists(userId: string) {
+  await ensureCatalog();
   return db
     .select({
       id: lists.id,
@@ -17,8 +17,7 @@ export function listSavedLists(userId: string) {
     .leftJoin(listItems, eq(listItems.listId, lists.id))
     .where(eq(lists.userId, userId))
     .groupBy(lists.id)
-    .orderBy(desc(lists.updatedAt))
-    .all();
+    .orderBy(desc(lists.updatedAt));
 }
 
 export function getSavedList(userId: string, listId: string) {
